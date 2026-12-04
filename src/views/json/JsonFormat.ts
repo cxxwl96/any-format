@@ -99,8 +99,18 @@ class JSONUtil {
     }
     let formatValue
     try {
-      formatValue = jsonlint.parse(originValue) && isString(originValue) ?
-        JSON.stringify(JSON.parse(originValue), null, 4) : JSON.stringify(originValue, null, 4)
+      const tabCount = 4;
+      const lintValue = jsonlint.parse(originValue)
+
+      if (isObject(lintValue) || isArray(lintValue)) {
+        formatValue = JSON.stringify(lintValue, null, tabCount)
+      } else if (isString(lintValue)) {
+        formatValue = JSON.stringify(JSON.parse(lintValue), null, tabCount)
+      } else if (isObject(originValue) || isArray(originValue)) {
+        formatValue = JSON.stringify(originValue, null, tabCount)
+      } else {
+        formatValue = JSON.stringify(JSON.parse(originValue), null, tabCount)
+      }
     } catch (e: any) {
       if (e?.name === 'Error' || e?.name === 'SyntaxError' || e?.name === 'ReferenceError') {
         this.error(originValue as string, e?.message)
