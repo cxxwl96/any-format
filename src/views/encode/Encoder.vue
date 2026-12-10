@@ -6,6 +6,7 @@ import CryptoJS from 'crypto-js'
 import { useClipboard } from '@/utils/Clipboard'
 import { handleReadDragFileEvent } from '@/utils/Event'
 import AffixButtonGroup from "@/components/AffixButtonGroup.vue";
+import ActionLink from '@/components/ActionLink.vue'
 
 const data = ref('')
 const resultData = ref('')
@@ -95,7 +96,7 @@ const copyResult = (e: MouseEvent) => {
     <a-row :gutter="20">
       <a-col flex="5">
         <div class="tip-font">
-          Tip：<a @click="async () => {data = await useClipboard().pasteText()}">粘贴文本</a>或拖拽文件到此处，默认进行Base64编码
+          Tip：<ActionLink @click="useClipboard().pasteTextTo(val => data = val)">粘贴文本</ActionLink>或拖拽文件到此处，默认进行Base64编码
         </div>
         <a-divider class="divider-border-none divider-10" />
         <a-textarea

@@ -11,6 +11,7 @@ import { StrUtil } from '@/utils/StrUtil'
 import { type ClearOption, useJSONUtil } from '@/views/json/JsonFormat'
 import { message } from 'ant-design-vue'
 import JsonPath from '@/views/json/JsonPath.vue'
+import ActionLink from '@/components/ActionLink.vue'
 
 const sessionCache = useSessionCache('JsonFormat')
 
@@ -92,10 +93,11 @@ watch(
                 v-model="originValue"
                 @change="(value) => data.originValue = value"
                 @dblClick="originUtil.formatValidate"
+                class="any-monaco-editor"
   >
     <template #title>
       <div class="tip-font">
-        Tip：<a @click="async () => {originValue = await useClipboard().pasteText()}">粘贴文本</a>，双击格式化
+        Tip：<ActionLink @click="useClipboard().pasteTextTo(val => originValue = val)">粘贴文本</ActionLink>，双击格式化
       </div>
     </template>
   </MonacoEditor>
@@ -110,8 +112,8 @@ watch(
   >
     <template #title>
       <div class="tip-font">
-        Tip：<a @click="async () => {originValue = await useClipboard().pasteText()}">粘贴左边</a>，双击格式化；<a
-        @click="async () => {modifyValue = await useClipboard().pasteText()}">粘贴右边</a>，双击格式化。
+        Tip：<ActionLink @click="useClipboard().pasteTextTo(val => originValue = val)">粘贴左边</ActionLink>，双击格式化；<ActionLink
+        @click="useClipboard().pasteTextTo(val => modifyValue = val)">粘贴右边</ActionLink>，双击格式化。
       </div>
     </template>
   </MonacoDiffEditor>

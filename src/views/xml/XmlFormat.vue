@@ -8,6 +8,7 @@ import AffixButtonGroup from "@/components/AffixButtonGroup.vue";
 import { StrUtil } from '@/utils/StrUtil'
 import { useXMLUtil } from '@/views/xml/XmlFormat'
 import { SwapOutlined } from '@ant-design/icons-vue'
+import ActionLink from '@/components/ActionLink.vue'
 
 const sessionCache = useSessionCache('XmlFormat')
 const data = ref<{
@@ -40,10 +41,11 @@ watch(
                 v-model="originValue"
                 @change="(value) => data.originValue = value"
                 @dblClick="originUtil.format"
+                class="any-monaco-editor"
   >
     <template #title>
       <div class="tip-font">
-        Tip：<a @click="async () => {originValue = await useClipboard().pasteText()}">粘贴文本</a>，双击格式化
+        Tip：<ActionLink @click="useClipboard().pasteTextTo((value) => originValue = value)">粘贴文本</ActionLink>，双击格式化
       </div>
     </template>
   </MonacoEditor>
@@ -54,12 +56,12 @@ watch(
                     @modifiedChange="(value) => data.modifyValue = value"
                     @originDblClick="originUtil.format"
                     @modifiedDblClick="modifyUtil.format"
-                    style="max-height: calc(100vh - 160px)"
+                    class="any-monaco-editor"
   >
     <template #title>
       <div class="tip-font">
-        Tip：<a @click="async () => {originValue = await useClipboard().pasteText()}">粘贴左边</a>，双击格式化；<a
-        @click="async () => {modifyValue = await useClipboard().pasteText()}">粘贴右边</a>，双击格式化。
+        Tip：<ActionLink @click="useClipboard().pasteTextTo((value) => originValue = value)">粘贴左边</ActionLink>，双击格式化；<ActionLink
+        @click="useClipboard().pasteTextTo((value) => modifyValue = value)">粘贴右边</ActionLink>，双击格式化。
       </div>
     </template>
   </MonacoDiffEditor>

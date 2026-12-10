@@ -8,6 +8,8 @@ import { MonacoDiffEditor, MonacoEditor } from '@/components/monaco'
 import { useClipboard } from '@/utils/Clipboard'
 import AffixButtonGroup from '@/components/AffixButtonGroup.vue'
 import { StrUtil } from '@/utils/StrUtil'
+import { message } from 'ant-design-vue'
+import ActionLink from '@/components/ActionLink.vue'
 
 const sessionCacheOrigin = useSessionCache('LogFormat_Origin')
 const sessionCacheModified = useSessionCache('LogFormat_Modified')
@@ -31,12 +33,14 @@ function modifiedDblClickHandler(value: string) {
 }
 
 function dblClickHandler(value: string, target: Ref<string>) {
-  const format = useFormat({ ...toRaw(settingRef.value.getConfig()) }).anyFormat(unref(value))
-  if (format != value) {
-    target.value = ''
-    setTimeout(() => {
-      target.value = format
-    }, 1)
+  const config = settingRef.value?.getConfig?.()
+  if (!config) {
+    message.warn('格式化配置尚未就绪，请稍后重试')
+    return
+  }
+  const format = useFormat({ ...toRaw(config) }).anyFormat(unref(value))
+  if (format !== value) {
+    target.value = format
   }
 }
 </script>
@@ -46,10 +50,13 @@ function dblClickHandler(value: string, target: Ref<string>) {
                 v-model="originValue"
                 @dblClick="originDblClickHandler"
                 @change="sessionCacheOrigin.cache"
+                class="any-monaco-editor"
   >
     <template #title>
       <div class="tip-font">
-        Tip：<a @click="async () => {originValue = await useClipboard().pasteText()}">粘贴文本</a>，双击格式化
+        Tip：
+        <ActionLink @click="useClipboard().pasteTextTo(val => originValue = val)">粘贴文本</ActionLink>
+        ，双击格式化
       </div>
     </template>
   </MonacoEditor>
@@ -60,12 +67,17 @@ function dblClickHandler(value: string, target: Ref<string>) {
                     @modifiedChange="sessionCacheModified.cache"
                     @originDblClick="originDblClickHandler"
                     @modifiedDblClick="modifiedDblClickHandler"
-                    style="max-height: calc(100vh - 160px)"
+                    class="any-monaco-editor"
   >
     <template #title>
       <div class="tip-font">
-        Tip：<a @click="async () => {originValue = await useClipboard().pasteText()}">粘贴左边</a>，双击格式化；<a
-        @click="async () => {modifiedValue = await useClipboard().pasteText()}">粘贴右边</a>，双击格式化。
+        Tip：
+        <ActionLink @click="useClipboard().pasteTextTo(val => originValue = val)">粘贴左边</ActionLink>
+        ，双击格式化；
+        <ActionLink
+          @click="useClipboard().pasteTextTo(val => modifiedValue = val)">粘贴右边
+        </ActionLink>
+        ，双击格式化。
       </div>
     </template>
   </MonacoDiffEditor>
@@ -77,7 +89,8 @@ function dblClickHandler(value: string, target: Ref<string>) {
       设置
     </a-button>
     <a-divider type="vertical" />
-    <a-button v-if="!showDiff" @click="originValue = StrUtil.compress(originValue, 'start')" size="small">文本压缩</a-button>
+    <a-button v-if="!showDiff" @click="originValue = StrUtil.compress(originValue, 'start')" size="small">文本压缩
+    </a-button>
     <a-button type="primary" @click="showDiff=!showDiff" size="small">
       <template #icon>
         <SwapOutlined />

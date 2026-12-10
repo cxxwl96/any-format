@@ -11,6 +11,8 @@ import * as prettierPluginEstree from 'prettier/plugins/estree'
 // @ts-ignore
 import contextText from './Context.ts?raw'
 import { StrUtil } from '@/utils/StrUtil'
+import { message } from 'ant-design-vue'
+import ActionLink from '@/components/ActionLink.vue'
 
 const sessionCache = useSessionCache('JSRunner')
 
@@ -71,6 +73,14 @@ const handleRunner = () => {
     result.value.success = false
   }
 }
+
+const handleFormat = async () => {
+  try {
+    script.value = await formatCode(script.value)
+  } catch (e) {
+    message.error(`格式化失败：${(e as Error).message}`)
+  }
+}
 </script>
 
 <template>
@@ -82,16 +92,16 @@ const handleRunner = () => {
           <div class="tip-font">
             脚本：
             <a-flex gap="small" style="display: inline-flex">
-              <a @click="async () => {script = await useClipboard().pasteText()}">粘贴脚本</a>
-              <a @click="async () => {script = await formatCode(script)}">格式化</a>
-              <a @click="async () => {script = StrUtil.compress(script)}">压缩</a>
+              <ActionLink @click="useClipboard().pasteTextTo(val => script = val)">粘贴脚本</ActionLink>
+              <ActionLink @click="handleFormat">格式化</ActionLink>
+              <ActionLink @click="script = StrUtil.compress(script)">压缩</ActionLink>
             </a-flex>
           </div>
           <a-button type="primary" @click="handleRunner" size="small">运行脚本</a-button>
-          <a-tooltip title="Help">
-            <a>
-              <Icon icon="material-symbols:help-outline" @click="pageData.help.open = true" />
-            </a>
+          <a-tooltip title="查看脚本可用 API">
+            <ActionLink label="帮助" @click="pageData.help.open = true">
+              <Icon icon="material-symbols:help-outline" />
+            </ActionLink>
           </a-tooltip>
         </a-flex>
       </template>

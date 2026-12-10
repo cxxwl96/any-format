@@ -8,6 +8,10 @@
     @mouseenter="handleMouseEnter"
     @mouseleave="handleMouseLeave"
     @click="toggleMenu"
+    @keydown.enter.prevent="toggleMenuState()"
+    role="button"
+    tabindex="0"
+    aria-label="打开工具菜单"
   >
     <img src="/favicon.png" alt="Menu Icon" class="icon-img">
   </div>
@@ -21,9 +25,9 @@
     @mouseleave="handleMouseLeave"
   >
     <div class="menu-caret menu-caret-left">
-      <a @click="toggleAffix">
+      <ActionLink :label="isAffix ? '取消固定菜单' : '固定菜单'" @click="toggleAffix">
         <Icon icon="ant-design:pushpin-outlined" :class="[isAffix && 'pushpin-rotate']"/>
-      </a>
+      </ActionLink>
       <a v-if="isScrollbar" @mousedown="startRepeating(-1)" @mouseup="stopRepeating">
         <Icon icon="ant-design:caret-left-filled"/>
       </a>
@@ -53,6 +57,7 @@ import { ref, onMounted, onBeforeUnmount, computed, type PropType, watch } from 
 import type { MenuItem } from './index.js'
 import { useSessionCache } from '@/utils/CacheData'
 import { Icon } from '@/components/icon'
+import ActionLink from '@/components/ActionLink.vue'
 
 const affixMenuCache = useSessionCache('affixMenu')
 
@@ -360,16 +365,19 @@ const handleMouseLeave = () => {
 }
 
 // 切换菜单显示状态的函数
+const toggleMenuState = () => {
+  isMenuOpen.value = !isMenuOpen.value
+  if (isMenuOpen.value) {
+    updateMenuPosition()
+  }
+}
 const toggleMenu = (e: MouseEvent) => {
   if (!isDragging.value) {
     const dx = e.clientX - startX.value
     const dy = e.clientY - startY.value
     const distance = Math.sqrt(dx * dx + dy * dy)
     if (distance <= clickThreshold) {
-      isMenuOpen.value = !isMenuOpen.value
-      if (isMenuOpen.value) {
-        updateMenuPosition()
-      }
+      toggleMenuState()
     }
   }
 }

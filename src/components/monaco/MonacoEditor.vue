@@ -1,23 +1,29 @@
 <script setup lang="ts">
 import * as monaco from 'monaco-editor/esm/vs/editor/editor.api'
-import 'monaco-editor/esm/vs/editor/editor.main.js'
+import './languages'
 import { onBeforeUnmount, onMounted, type PropType, ref, watch } from 'vue'
 import {
+  addCursorPositionWidget,
   bindKey,
+  bindResponsiveMinimap,
   defaultDiffOptions,
   defaultHeight,
   dragFileInEditorHandler,
   initMonacoEnvironment,
+  replaceAllText,
   type Language,
   type Theme
 } from '@/components/monaco/data'
 import { handleToggleFullScreen } from '@/utils/FullScreen'
 import { DeleteOutlined, FullscreenOutlined, CopyOutlined, SnippetsOutlined } from '@ant-design/icons-vue'
 import { useClipboard } from '@/utils/Clipboard'
+import { Modal } from 'ant-design-vue'
+import ActionLink from '@/components/ActionLink.vue'
+import ShortcutHelp from '@/components/monaco/ShortcutHelp.vue'
 
 const props = defineProps({
   modelValue: { type: String, required: false, default: '' },
-  language: { type: String as PropType<Language>, required: false, default: 'kotlin' },
+  language: { type: String as PropType<Language>, required: false, default: 'plaintext' },
   theme: { type: String as PropType<Theme>, required: false, default: 'vs' },
   readOnly: { type: Boolean, required: false, default: false },
   showTool: { type: Boolean, required: false, default: true },
@@ -33,6 +39,7 @@ const emits = defineEmits(['update:modelValue', 'change', 'dblClick'])
 const editorRef = ref()
 let editor: monaco.editor.IStandaloneCodeEditor
 let model: monaco.editor.ITextModel
+let disposeResponsiveMinimap: (() => void) | undefined
 const wordWrap = ref(props.wordWrap)
 watch(() => props.modelValue, value => {
   if (model?.getValue() != value) {
@@ -80,6 +87,9 @@ onMounted(() => {
     model.setValue(props.modelValue)
   }
 
+  // 光标行列位置
+  addCursorPositionWidget(editor, props.theme)
+
   // change事件
   model.onDidChangeContent(() => {
     emits('update:modelValue', model.getValue())
@@ -115,18 +125,23 @@ onMounted(() => {
     })
   } else {
     editorRef.value.style.height = props.height
+    // 窄容器隐藏小地图，避免遮挡光标位置浮层
+    disposeResponsiveMinimap = bindResponsiveMinimap(editor, editorRef.value, props.minimap)
   }
 })
 
 // 销毁编辑器
-onBeforeUnmount(() => editor?.dispose())
+onBeforeUnmount(() => {
+  disposeResponsiveMinimap?.()
+  editor?.dispose()
+})
 
 // 粘贴
-const handlePaste = async () => {
-  const value = await useClipboard().pasteText()
-  if (value) {
-    model?.setValue(value)
-  }
+const handlePaste = () => {
+  useClipboard().pasteTextTo((value) => {
+    replaceAllText(editor, value)
+    editor.focus()
+  })
 }
 // 复制
 const handleCopy = async () => {
@@ -137,7 +152,16 @@ const handleCopy = async () => {
 }
 // 清除
 const handleClearText = () => {
-  model?.setValue('')
+  if (!model || model.getValueLength() === 0) {
+    return
+  }
+  Modal.confirm({
+    title: '确定清空编辑器内容？',
+    content: '清空后可用 Ctrl/Cmd + Z 撤销',
+    okText: '清空',
+    cancelText: '取消',
+    onOk: () => replaceAllText(editor, '')
+  })
 }
 </script>
 
@@ -150,39 +174,37 @@ const handleClearText = () => {
       <a-col v-if="showTool" flex="auto" align="right">
         <a-space>
           <a-tooltip title="粘贴">
-            <a @click="handlePaste()">
+            <ActionLink v-if="!readOnly" label="粘贴" @click="handlePaste()">
               <SnippetsOutlined />
-            </a>
+            </ActionLink>
           </a-tooltip>
           <a-tooltip title="复制">
-            <a @click="handleCopy()">
+            <ActionLink label="复制" @click="handleCopy()">
               <CopyOutlined />
-            </a>
+            </ActionLink>
           </a-tooltip>
           <a-tooltip title="清除">
-            <a @click="handleClearText()">
+            <ActionLink v-if="!readOnly" label="清除" @click="handleClearText()">
               <DeleteOutlined />
-            </a>
+            </ActionLink>
           </a-tooltip>
           <a-tooltip title="全屏">
-            <a @click="handleToggleFullScreen(editorRef)">
+            <ActionLink label="全屏" @click="handleToggleFullScreen(editorRef)">
               <FullscreenOutlined />
-            </a>
+            </ActionLink>
           </a-tooltip>
-          <a-switch v-model:checked="wordWrap"
-                    checked-children="Wrap"
-                    un-checked-children="UnWrap"
-                    size="small"
-          />
+          <a-tooltip title="自动换行">
+            <a-switch v-model:checked="wordWrap"
+                      aria-label="自动换行"
+                      checked-children="开"
+                      un-checked-children="关"
+                      size="small"
+            />
+          </a-tooltip>
+          <ShortcutHelp />
         </a-space>
       </a-col>
     </a-row>
     <div ref="editorRef" v-bind="$attrs" class="a-monaco-editor" />
   </a-flex>
 </template>
-
-<style scoped>
-.a-monaco-editor {
-  border: 1px solid #DDDDDD;
-}
-</style>

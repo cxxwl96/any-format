@@ -2,96 +2,19 @@ import * as monaco from 'monaco-editor/esm/vs/editor/editor.api'
 import { handleReadDragFileEvent } from '@/utils/Event'
 import editorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker'
 import jsonWorker from 'monaco-editor/esm/vs/language/json/json.worker?worker'
-import cssWorker from 'monaco-editor/esm/vs/language/css/css.worker?worker'
-import htmlWorker from 'monaco-editor/esm/vs/language/html/html.worker?worker'
 import tsWorker from 'monaco-editor/esm/vs/language/typescript/ts.worker?worker'
 import { handleToggleFullScreen } from '@/utils/FullScreen'
+import './monaco.css'
 
 export type Theme = 'vs' | 'vs-dark' | 'hs-light' | 'hs-black'
+// 只允许 languages.ts 里已注册的语言，新增语言时同步补充对应 contribution
 export type Language =
   'plaintext'
-  | 'abap'
-  | 'apex'
-  | 'azcli'
-  | 'bat'
-  | 'bicep'
-  | 'cameligo'
-  | 'clojure'
-  | 'coffee'
-  | 'cpp'
-  | 'csharp'
-  | 'csp'
-  | 'css'
-  | 'cypher'
-  | 'dart'
-  | 'dockerfile'
-  | 'ecl'
-  | 'elixir'
-  | 'flow9'
-  | 'freemarker2'
-  | 'fsharp'
-  | 'go'
-  | 'graphql'
-  | 'handlebars'
-  | 'hcl'
-  | 'html'
-  | 'ini'
-  | 'java'
-  | 'javascript'
-  | 'julia'
-  | 'kotlin'
-  | 'less'
-  | 'lexon'
-  | 'liquid'
-  | 'lua'
-  | 'm3'
-  | 'markdown'
-  | 'mdx'
-  | 'mips'
-  | 'msdax'
-  | 'mysql'
-  | 'objective-c'
-  | 'pascal'
-  | 'pascaligo'
-  | 'perl'
-  | 'pgsql'
-  | 'php'
-  | 'pla'
-  | 'postiats'
-  | 'powerquery'
-  | 'powershell'
-  | 'protobuf'
-  | 'pug'
-  | 'python'
-  | 'qsharp'
-  | 'r'
-  | 'razor'
-  | 'redis'
-  | 'redshift'
-  | 'restructuredtext'
-  | 'ruby'
-  | 'rust'
-  | 'sb'
-  | 'scala'
-  | 'scheme'
-  | 'scss'
-  | 'shell'
-  | 'solidity'
-  | 'sophia'
-  | 'sparql'
-  | 'sql'
-  | 'st'
-  | 'swift'
-  | 'systemverilog'
-  | 'tcl'
-  | 'twig'
-  | 'typescript'
-  | 'typespec'
-  | 'vb'
-  | 'wgsl'
+  | 'json'
   | 'xml'
   | 'yaml'
-  | 'json'
+  | 'javascript'
+  | 'typescript'
 export const defaultDiffOptions: monaco.editor.IStandaloneDiffEditorConstructionOptions = {
   theme: 'vs', // 主题，'vs','vs-dark','hc-black','hc-light'
   renderSideBySide: true, // 是否side模式
@@ -171,12 +94,6 @@ export const initMonacoEnvironment = () => {
       if (label === 'json') {
         return new jsonWorker()
       }
-      if (label === 'css' || label === 'scss' || label === 'less') {
-        return new cssWorker()
-      }
-      if (label === 'html' || label === 'handlebars' || label === 'razor') {
-        return new htmlWorker()
-      }
       if (label === 'typescript' || label === 'javascript') {
         return new tsWorker()
       }
@@ -196,8 +113,83 @@ export const dragFileInEditorHandler = (codeEditor: monaco.editor.IStandaloneCod
     e.preventDefault() // 阻止默认行为
     e.stopPropagation() // 阻止事件冒泡
     // 读取文件内容
-    handleReadDragFileEvent(e, value => codeEditor.setValue(value as string))
+    handleReadDragFileEvent(e, value => replaceAllText(codeEditor, value as string))
   })
+}
+
+// 整体替换内容（setValue 会清空撤销栈）
+export const replaceAllText = (codeEditor: monaco.editor.IStandaloneCodeEditor, text: string) => {
+  const model = codeEditor.getModel()
+  if (!model) {
+    return
+  }
+  codeEditor.executeEdits('replace', [{ range: model.getFullModelRange(), text, forceMoveMarkers: true }])
+}
+
+/**
+ * 窄容器下隐藏小地图：小地图会挤占编辑区宽度，并遮挡右下角的光标位置浮层
+ *
+ * @param target 编辑器或对比编辑器
+ * @param el 编辑器容器
+ * @param enabled 是否允许显示小地图
+ * @param threshold 显示小地图的最小宽度
+ * @return 取消监听
+ */
+export const bindResponsiveMinimap = (
+  target: { updateOptions: (options: { minimap?: { enabled: boolean } }) => void },
+  el: HTMLElement,
+  enabled: boolean = true,
+  threshold: number = 640
+): (() => void) => {
+  let lastEnabled: boolean | undefined
+  const update = () => {
+    const next = enabled && el.clientWidth >= threshold
+    if (next === lastEnabled) {
+      return
+    }
+    lastEnabled = next
+    target.updateOptions({ minimap: { enabled: next } })
+  }
+  const observer = new ResizeObserver(update)
+  observer.observe(el)
+  update()
+  return () => observer.disconnect()
+}
+
+// Monaco 无内置状态栏，用 overlay widget 在编辑区右下角显示光标行列
+export const addCursorPositionWidget = (codeEditor: monaco.editor.IStandaloneCodeEditor, theme: Theme) => {
+  const node = document.createElement('div')
+  node.className = 'a-monaco-cursor-position'
+  node.dataset.theme = theme === 'vs-dark' || theme === 'hs-black' ? 'dark' : 'light'
+  codeEditor.addOverlayWidget({
+    getId: () => 'a-monaco-cursor-position',
+    getDomNode: () => node,
+    getPosition: () => ({
+      preference: monaco.editor.OverlayWidgetPositionPreference.BOTTOM_RIGHT_CORNER
+    })
+  })
+  const updateCursorPosition = () => {
+    const position = codeEditor.getPosition()
+    if (!position) {
+      return
+    }
+    const selection = codeEditor.getSelection()
+    const selectedLength = selection && !selection.isEmpty() ? codeEditor.getModel()?.getValueInRange(selection).length || 0 : 0
+    node.textContent = `行 ${position.lineNumber}，列 ${position.column}` + (selectedLength ? `，选中 ${selectedLength} 字符` : '')
+  }
+  codeEditor.onDidChangeCursorPosition(updateCursorPosition)
+  codeEditor.onDidChangeCursorSelection(updateCursorPosition)
+  updateCursorPosition()
+
+  // 宿主过窄（如上下对比时左侧只剩行号栏）时隐藏浮层，避免溢出到相邻区域
+  const host = codeEditor.getDomNode()
+  if (host) {
+    const observer = new ResizeObserver(() => {
+      node.style.visibility = host.clientWidth >= 200 ? '' : 'hidden'
+    })
+    observer.observe(host)
+    node.style.visibility = host.clientWidth >= 200 ? '' : 'hidden'
+  }
 }
 
 export const bindKey = (editor: monaco.editor.IStandaloneCodeEditor, node: HTMLElement) => {

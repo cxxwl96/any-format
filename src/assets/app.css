@@ -149,3 +149,27 @@
 .divider-30 {
     margin: 30px 0;
 }
+
+.any-monaco-editor {
+    max-height: calc(100vh - 160px);
+}
+
+/* 小屏适配：收紧留白，保证编辑区仍有一屏可用高度 */
+@media (max-width: 768px) {
+    .content-padding {
+        padding: 12px 16px;
+    }
+
+    /* 标题与悬浮菜单在小屏会重叠，菜单已高亮当前工具，标题可省略 */
+    .header {
+        display: none;
+    }
+
+    .content-center {
+        width: 100%;
+    }
+
+    .any-monaco-editor {
+        max-height: calc(100vh - 220px);
+    }
+}

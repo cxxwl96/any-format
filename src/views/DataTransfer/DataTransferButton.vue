@@ -21,7 +21,7 @@ const data = ref<{
   openModel: boolean
 }>({
   toValue: '',
-  toLang: 'kotlin',
+  toLang: 'plaintext',
   openModel: false
 })
 

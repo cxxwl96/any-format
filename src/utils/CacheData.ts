@@ -1,4 +1,5 @@
 import type { Ref } from "vue"
+import { message } from 'ant-design-vue'
 
 const Storage = {
   Local: localStorage,
@@ -9,10 +10,24 @@ type Mode = keyof typeof Storage
 const commonCache = (mode: Mode, key: string, subKey?: string) => {
   const storage = Storage[mode]
   const read = () => {
-    return subKey ? JSON.parse(storage.getItem(key) || '{}') : storage.getItem(key)
+    if (!subKey) {
+      return storage.getItem(key)
+    }
+    try {
+      return JSON.parse(storage.getItem(key) || '{}')
+    } catch (e) {
+      // 缓存内容损坏时丢弃，避免读取处直接抛错导致页面白屏
+      storage.removeItem(key)
+      return {}
+    }
   }
   const write = (value: { [subKey: string]: any } | any) => {
-    storage.setItem(key, JSON.stringify(value))
+    try {
+      storage.setItem(key, JSON.stringify(value))
+    } catch (e) {
+      // 超出配额或隐私模式下不可写时只放弃缓存，不打断当前操作
+      message.warning('内容过大或存储不可用，本次结果未能缓存')
+    }
   }
   return {
     cache: (value: any) => {
@@ -39,7 +54,15 @@ const commonCache = (mode: Mode, key: string, subKey?: string) => {
       }
       return value
     },
-    clear: () => storage.clear()
+    clear: () => {
+      if (!subKey) {
+        storage.removeItem(key)
+        return
+      }
+      const data = read()
+      delete data[subKey]
+      write(data)
+    }
   }
 }
 

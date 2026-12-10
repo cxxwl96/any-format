@@ -47,9 +47,10 @@ const filterOption = (input: string, option: any) => {
   return option.label.toLowerCase().indexOf(input.toLowerCase()) >= 0
 }
 // 为了避免select与Input双向绑定form.regexp时select只显示仅有的option，使用form.selectValue及如下handleSelectChange和watch form.regexp方案来解决此问题
-const handleSelectChange = (value: string) => {
-  form.value.regexp = value
-  form.value.selectValue = value
+const handleSelectChange = (value: unknown) => {
+  const text = (value ?? '') as string
+  form.value.regexp = text
+  form.value.selectValue = text
 }
 watch(() => form.value.regexp, (val: string) => {
   const values = form.value.options?.filter(item => item.value === val).map(item => item.value)

@@ -2,6 +2,7 @@
 import {ref} from 'vue'
 import CronParser from 'cron-parser'
 import { message, notification } from 'ant-design-vue'
+import ActionLink from '@/components/ActionLink.vue'
 
 type CronItemKey = 'second' | 'minute' | 'hour' | 'day' | 'month' | 'week' | 'year'
 type CronItemName = '秒' | '分钟' | '小时' | '日' | '月' | '周' | '年'
@@ -421,7 +422,7 @@ const execute = () => {
         <p style="text-align: center; margin: 0">{{title}}</p>
       </template>
       <template #bodyCell="{record, column}">
-        <a-input v-model:value="record[column.dataIndex]" :bordered="false" @change="tableChange" style="text-align: center; border-bottom: 1px solid #00000059; border-radius: 0"/>
+        <a-input v-model:value="record[column.dataIndex as string]" :bordered="false" @change="tableChange" style="text-align: center; border-bottom: 1px solid #00000059; border-radius: 0"/>
       </template>
     </a-table>
     <a-divider orientation="left" orientationMargin="0">表达式预览</a-divider>
@@ -455,11 +456,11 @@ const execute = () => {
       <template #renderItem="{ item, index }">
         <a-list-item>
           <span class="tip-font">{{ index + 1 }}、 </span>
-          <a @click="() => {
+          <ActionLink @click="() => {
             resultData.inputData = item.cron
             inputChange()
             resultData.openCronModal = false
-          }">{{ item.cron }}</a>：
+          }">{{ item.cron }}</ActionLink>：
           <span>{{ item.desc }}</span>
         </a-list-item>
       </template>

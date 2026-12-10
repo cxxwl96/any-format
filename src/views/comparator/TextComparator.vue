@@ -3,6 +3,7 @@ import { MonacoDiffEditor } from '@/components/monaco'
 import { ref } from 'vue'
 import { useClipboard } from '@/utils/Clipboard'
 import { useSession } from '@/utils/CacheData'
+import ActionLink from '@/components/ActionLink.vue'
 
 const originSessionCache = useSession('TextComparator', 'origin')
 const modifySessionCache = useSession('TextComparator', 'modify')
@@ -18,12 +19,12 @@ const data = ref({
                     v-model:modified-value="data.modifiedValue"
                     @originChange="originSessionCache.cache(data.originValue)"
                     @modifiedChange="modifySessionCache.cache(data.modifiedValue)"
-                    style="max-height: calc(100vh - 160px)"
+                    class="any-monaco-editor"
   >
     <template #title>
       <div class="tip-font">
-        Tip：<a @click="async () => {data.originValue = await useClipboard().pasteText()}">粘贴左边</a>，<a
-        @click="async () => {data.modifiedValue = await useClipboard().pasteText()}">粘贴右边</a>
+        Tip：<ActionLink @click="useClipboard().pasteTextTo(val => data.originValue = val)">粘贴左边</ActionLink>，<ActionLink
+        @click="useClipboard().pasteTextTo(val => data.modifiedValue = val)">粘贴右边</ActionLink>
       </div>
     </template>
   </MonacoDiffEditor>

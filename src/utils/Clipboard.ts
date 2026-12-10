@@ -1,63 +1,4 @@
-import { Button, message, notification } from 'ant-design-vue'
-import { h } from 'vue'
-
-/**
- * 原始方法复制
- *
- * @param value
- */
-const copyTextWithOriginal = (value: string) => {
-  if (!value) {
-    return
-  }
-  const element = document.createElement('textarea')
-  const previouslyFocusedElement = document.activeElement
-
-  element.value = value
-
-  element.setAttribute('readonly', '');
-
-  (element.style as any).contain = 'strict'
-  element.style.position = 'absolute'
-  element.style.left = '-9999px'
-  element.style.fontSize = '12pt'
-
-  const selection = document.getSelection()
-  let originalRange
-  if (selection && selection.rangeCount > 0) {
-    originalRange = selection.getRangeAt(0)
-  }
-
-  document.body.append(element)
-  element.select()
-
-  element.selectionStart = 0
-  element.selectionEnd = value.length
-
-  let isSuccess = false
-  try {
-    isSuccess = document.execCommand('copy')
-  } catch (e) {
-    // @ts-ignore
-    throw new Error(e)
-  }
-
-  element.remove()
-
-  if (originalRange && selection) {
-    selection.removeAllRanges()
-    selection.addRange(originalRange)
-  }
-
-  if (previouslyFocusedElement) {
-    (previouslyFocusedElement as HTMLElement).focus()
-  }
-  if (isSuccess) {
-    message.success('复制成功')
-  } else {
-    message.success('复制失败')
-  }
-}
+import { message } from 'ant-design-vue'
 
 /**
  * 复制
@@ -68,21 +9,34 @@ const copyText = (value: string) => {
   if (!value) {
     return
   }
-  navigator.clipboard.writeText(value).then(() => message.success('复制成功')).catch(() => message.success('复制失败'))
+  navigator.clipboard.writeText(value).then(() => message.success('复制成功')).catch(() => message.error('复制失败'))
+}
+
+/**
+ * 粘贴失败统一处理：提示原因并 reject，调用方不会覆盖已有内容
+ */
+const rejectPaste = (reject: (reason: Error) => void, reason: string) => {
+  message.error(reason)
+  reject(new Error(reason))
 }
 
 /**
  * 粘贴文本
  */
-const pasteText = (tip: boolean = true): Promise<string> => {
+const pasteText = (): Promise<string> => {
   return new Promise<string>((resolve, reject) => {
+    if (!navigator.clipboard?.readText) {
+      rejectPaste(reject, '当前环境不支持读取剪贴板，请手动粘贴')
+      return
+    }
     navigator.clipboard.readText().then((text) => {
-      if (text) {
-        resolve(text)
-        reject(text)
-        tip && message.success('粘贴成功')
+      if (!text) {
+        rejectPaste(reject, '剪贴板内容为空')
+        return
       }
-    })
+      message.success('粘贴成功')
+      resolve(text)
+    }, () => rejectPaste(reject, '剪贴板读取被拒绝，请手动粘贴'))
   })
 }
 
@@ -92,60 +46,51 @@ const pasteText = (tip: boolean = true): Promise<string> => {
  */
 const pasteImage = (): Promise<string> => {
   return new Promise<string>((resolve, reject) => {
+    if (!navigator.clipboard?.read) {
+      rejectPaste(reject, '当前环境不支持读取剪贴板图片，请手动选择图片')
+      return
+    }
     navigator.clipboard.read().then((data) => {
-      if (data.length > 0) {
-        const type = data[0].types.find(type=>type.startsWith('image/'))
-        if (type) {
-          data[0].getType(type).then((blob) => {
-            const reader = new FileReader()
-            reader.readAsDataURL(blob)
-            reader.onload = function() {
-              resolve(reader.result as string || '')
-              reject(reader.result as string || '')
-              message.success('粘贴成功')
-            }
-          })
-        }
+      const type = data[0]?.types.find(type => type.startsWith('image/'))
+      if (!type) {
+        rejectPaste(reject, '剪贴板中没有图片')
+        return
       }
-    })
+      data[0].getType(type).then((blob) => {
+        const reader = new FileReader()
+        reader.onload = () => {
+          const result = reader.result as string
+          if (!result) {
+            rejectPaste(reject, '剪贴板图片读取失败')
+            return
+          }
+          message.success('粘贴成功')
+          resolve(result)
+        }
+        reader.onerror = () => rejectPaste(reject, '剪贴板图片读取失败')
+        reader.readAsDataURL(blob)
+      }, () => rejectPaste(reject, '剪贴板图片读取失败'))
+    }, () => rejectPaste(reject, '剪贴板读取被拒绝，请手动选择图片'))
   })
 }
 
 /**
- * 智能粘贴
+ * 粘贴文本并写回，失败或空内容时保持原值不变
  *
- * @param callback
- * @param original
+ * @param assign
  */
-const handleSmartPaste = (callback: (value: string) => void, original?: string) => {
-  useClipboard().pasteText(false).then((text) => {
-    if (original !== text) {
-      notification.open({
-        message: undefined,
-        description: '检测到您有新复制内容，是否立即粘贴？',
-        btn: () =>
-          h(
-            Button,
-            {
-              type: 'primary',
-              size: 'small',
-              onClick: () => {
-                callback(text)
-                notification.close('paste_notification')
-              },
-            },
-            { default: () => '粘贴' },
-          ),
-        key: 'paste_notification'
-      })
-    }
-  })
+const pasteTextTo = async (assign: (value: string) => void) => {
+  try {
+    assign(await pasteText())
+  } catch (e) {
+    // 失败原因已在 pasteText 内提示
+  }
 }
+
 export const useClipboard = () => {
   return {
-    copyTextWithOriginal,
     copyText,
-    pasteText,
+    pasteTextTo,
     pasteImage,
   }
 }

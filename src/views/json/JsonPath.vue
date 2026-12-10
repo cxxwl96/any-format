@@ -7,6 +7,7 @@ import { MonacoEditor } from '@/components/monaco'
 import { isArray } from '@/utils/is'
 import { Assert } from '@/utils/Assert'
 import { Icon } from '@/components/icon'
+import ActionLink from '@/components/ActionLink.vue'
 
 const props = defineProps({
   data: { type: String }
@@ -52,7 +53,7 @@ const handleOk = () => {
 </script>
 
 <template>
-  <a-badge :offset="[-10]">
+  <a-badge :offset="[-10, 0]">
     <template #count>
       <span style="color: #f50; font-size: 10px; font-weight: bold">New</span>
     </template>
@@ -66,16 +67,17 @@ const handleOk = () => {
     >
       <template #title>
         <span>请输入JSONPath </span>
-        <a
-        ><Icon
-          icon="material-symbols:help-outline"
+        <ActionLink
+          label="JSONPath 用法说明"
           @click="
             () => {
               showHelp = true
               showForm = false
             }
           "
-        /></a>
+        >
+          <Icon icon="material-symbols:help-outline" />
+        </ActionLink>
       </template>
       <template #description>
         <a-input style="width: 400px" v-model:value="path" />
@@ -103,8 +105,7 @@ const handleOk = () => {
         {
           title: 'JSONPath',
           dataIndex: 'jsonPath',
-          key: 'jsonPath',
-          scopedSlots: { customRender: 'jsonPath' }
+          key: 'jsonPath'
         },
         {
           title: '说明',

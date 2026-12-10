@@ -1,0 +1,23 @@
+/* Monaco 编辑器组件共享样式，由 data.ts 引入 */
+
+.a-monaco-editor {
+    border: 1px solid #dddddd;
+}
+
+/* 光标行列位置浮层 */
+.a-monaco-cursor-position {
+    padding: 1px 8px;
+    font-size: 12px;
+    line-height: 16px;
+    white-space: nowrap;
+    border-radius: 3px;
+    pointer-events: none;
+    user-select: none;
+    color: #6b7280;
+    background-color: rgb(0 0 0 / 5%);
+}
+
+.a-monaco-cursor-position[data-theme="dark"] {
+    color: #cccccc;
+    background-color: rgb(255 255 255 / 10%);
+}

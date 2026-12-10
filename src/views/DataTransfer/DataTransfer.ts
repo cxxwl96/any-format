@@ -141,7 +141,7 @@ export class DataTransfer {
   public toJSON = (pretty?: boolean): string => {
     switch (this.type) {
       case 'JSON':
-        return pretty ? JSON.stringify(JSON.parse(this.value), null, 4) : JSON.stringify(this.value)
+        return pretty ? JSON.stringify(JSON.parse(this.value), null, 4) : JSON.stringify(JSON.parse(this.value))
       case 'XML':
         return this.xml2json(this.value, pretty)
       case 'YAML':
