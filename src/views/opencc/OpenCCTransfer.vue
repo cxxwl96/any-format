@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import {Converter, type Locale} from 'opencc-js'
+import { Converter, type ConverterOptions } from 'opencc-js'
 import { ref } from 'vue'
 import {MonacoEditor} from "@/components/monaco";
+
+type Locale = ConverterOptions['from']
 
 const data = ref<{
   fromValue: string

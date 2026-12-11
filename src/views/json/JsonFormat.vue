@@ -121,7 +121,7 @@ watch(
   <a-row>
     <a-col :span="data.view==='MonacoDiffEditor' ? 12 : 24">
       <AffixButtonGroup>
-        <a-button type="primary" @click="originUtil.formatValidate" size="small">格式化校验</a-button>
+        <a-button type="primary" @click="originUtil.formatValidate()" size="small">格式化校验</a-button>
         <a-dropdown-button @click="originUtil.compress" size="small" placement="topRight">
           压缩
           <template #overlay>
@@ -188,7 +188,7 @@ watch(
     </a-col>
     <a-col :span="data.view==='MonacoDiffEditor' ? 12 : 0" align="right">
       <AffixButtonGroup>
-        <a-button type="primary" @click="modifyUtil.formatValidate" size="small">格式化校验</a-button>
+        <a-button type="primary" @click="modifyUtil.formatValidate()" size="small">格式化校验</a-button>
         <a-dropdown-button @click="modifyUtil.compress" size="small" placement="topRight">
           压缩
           <template #overlay>

@@ -759,21 +759,3 @@ export const jsonlint = (function() {
   return new Parser()
 })()
 
-if (typeof require !== 'undefined' && typeof exports !== 'undefined') {
-  exports.parser = jsonlint
-  exports.Parser = jsonlint.Parser
-  exports.parse = function() {
-    return jsonlint.parse.apply(jsonlint, arguments)
-  }
-  exports.main = function commonjsMain(args) {
-    if (!args[1]) {
-      process.exit(1)
-    }
-    var source = require('fs').readFileSync(require('path').normalize(args[1]), 'utf8')
-    return exports.parser.parse(source)
-  }
-  if (typeof module !== 'undefined' && require.main === module) {
-    exports.main(process.argv.slice(1))
-  }
-}
-

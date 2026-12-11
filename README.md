@@ -16,6 +16,8 @@ See [Vite Configuration Reference](https://vitejs.dev/config/).
 
 ## Project Setup
 
+Use Node.js 22.13+ on the Node 22 line or Node.js 24+, and npm 10+.
+
 ```sh
 npm install
 ```

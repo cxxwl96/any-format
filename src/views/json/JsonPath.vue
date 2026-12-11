@@ -93,7 +93,7 @@ const handleOk = () => {
     :ok-button-props="{ size: 'small' }"
     cancel-text="关闭"
     ok-text="格式化校验"
-    @ok="resultJsonUtil.formatValidate"
+    @ok="resultJsonUtil.formatValidate()"
     width="50%"
   >
     <MonacoEditor language="json" v-model="result" @dblClick="resultJsonUtil.formatValidate" />

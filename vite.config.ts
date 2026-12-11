@@ -1,40 +1,32 @@
 import { fileURLToPath, URL } from 'node:url'
 
-import { ConfigEnv, defineConfig, loadEnv, UserConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import vue from '@vitejs/plugin-vue'
-import vueJsx from '@vitejs/plugin-vue-jsx'
-import Components from 'unplugin-vue-components/vite'
-import { AntDesignVueResolver} from 'unplugin-vue-components/resolvers'
+
+import { componentAutoImport, handleBuildLog } from './config/build.ts'
 
 // https://vitejs.dev/config/
-export default defineConfig(({ mode }: ConfigEnv): UserConfig => {
+export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd())
   const { VITE_PORT } = env
   return {
     server: {
       port: Number.parseInt(VITE_PORT)
     },
-    plugins: [
-      vue(),
-      vueJsx(),
-      // ant-design-vue按需注册，模版里用到的组件才会进入产物（v4是CSS-in-JS，无需额外引入样式）
-      Components({
-        dirs: [],
-        dts: 'src/components.d.ts',
-        resolvers: [AntDesignVueResolver({ importStyle: false })]
-      })
-    ],
+    plugins: [vue(), componentAutoImport()],
     resolve: {
       alias: {
         '@': fileURLToPath(new URL('./src', import.meta.url))
       }
     },
     build: {
-      rollupOptions: {
+      // Monaco 和画板包含按需加载的大分包。
+      chunkSizeWarningLimit: 3400,
+      rolldownOptions: {
+        onLog: handleBuildLog,
         output: {
-          manualChunks: {
-            // 自定义分包规则
-            vue: ['vue', 'vue-router']
+          codeSplitting: {
+            groups: [{ name: 'vue', test: /\/node_modules\/(?:vue|vue-router|@vue\/[^/]+)\// }]
           }
         }
       }

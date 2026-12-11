@@ -5,15 +5,15 @@
 <script setup lang="ts">
 import { Excalidraw } from '@excalidraw/excalidraw'
 import React from 'react'
-import ReactDOM from 'react-dom/client'
+import { createRoot } from 'react-dom/client'
 
 import '@excalidraw/excalidraw/index.css'
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, shallowRef } from 'vue'
 import type {OrderedExcalidrawElement} from '@excalidraw/excalidraw/element/types'
-import type {AppState, BinaryFiles, LibraryItems} from '@excalidraw/excalidraw/types'
+import type { AppState, BinaryFiles, ExcalidrawProps, LibraryItems } from '@excalidraw/excalidraw/types'
 import {useLocal} from '@/utils/CacheData'
 
-interface ExcalidrawProps {
+interface CachedDrawing {
   elements?: readonly OrderedExcalidrawElement[];
   appState?: AppState;
   files?: BinaryFiles;
@@ -21,9 +21,11 @@ interface ExcalidrawProps {
 }
 
 const localCache = useLocal('excalidraw', 'data');
-const excalidrawRef = ref()
+const excalidrawRef = ref<HTMLDivElement | null>(null)
 const excalidrawApi = ref()
-const initialData = ref<ExcalidrawProps>(localCache.load() as ExcalidrawProps || {})
+const initialData = shallowRef<CachedDrawing>(localCache.load() as CachedDrawing || {})
+// Excalidraw 的 memo 声明在 React 18 类型下可能将 props 推断为 never。
+const ExcalidrawComponent = Excalidraw as unknown as React.ComponentType<ExcalidrawProps>
 
 const processTypeError = () => {
   if (initialData.value.appState?.collaborators) {
@@ -32,15 +34,15 @@ const processTypeError = () => {
   }
 }
 onMounted(() => {
+  if (!excalidrawRef.value) return
   processTypeError()
-  // @ts-ignore
-  let root = ReactDOM.createRoot(excalidrawRef.value)
+  const root = createRoot(excalidrawRef.value)
   root.render(React.createElement(
     'div',
     {
       style: { height: '100vh' }
     },
-    React.createElement(Excalidraw, {
+    React.createElement(ExcalidrawComponent, {
       initialData: {
         elements: initialData.value.elements,
         appState: initialData.value.appState,

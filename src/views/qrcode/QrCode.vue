@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { message } from 'ant-design-vue'
-import QrCode from 'qrcode-decoder'
+// 包的 browser 入口是全局脚本，ESM 入口才导出解码器。
+import QrCode from 'qrcode-decoder/dist/index.esm.js'
 import { useClipboard } from '@/utils/Clipboard'
 import { handleReadDragFileEvent } from '@/utils/Event'
 import ActionLink from '@/components/ActionLink.vue'
