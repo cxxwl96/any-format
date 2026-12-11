@@ -3,6 +3,13 @@ import { fileURLToPath, URL } from 'node:url'
 import { defineConfig, loadEnv } from 'vite'
 import vue from '@vitejs/plugin-vue'
 
+import {
+  assetGroups,
+  enforceAssetLimit,
+  maxAssetBytes,
+  splitEmbeddedData,
+  splitLargeWorkers
+} from './config/assetLimits.ts'
 import { componentAutoImport, handleBuildLog } from './config/build.ts'
 
 // https://vitejs.dev/config/
@@ -13,20 +20,24 @@ export default defineConfig(({ mode }) => {
     server: {
       port: Number.parseInt(VITE_PORT)
     },
-    plugins: [vue(), componentAutoImport()],
+    plugins: [vue(), componentAutoImport(), splitEmbeddedData(), enforceAssetLimit()],
     resolve: {
       alias: {
         '@': fileURLToPath(new URL('./src', import.meta.url))
       }
     },
+    worker: {
+      format: 'iife',
+      plugins: () => [splitLargeWorkers()]
+    },
     build: {
-      // Monaco 和画板包含按需加载的大分包。
-      chunkSizeWarningLimit: 3400,
+      chunkSizeWarningLimit: maxAssetBytes / 1000,
       rolldownOptions: {
         onLog: handleBuildLog,
         output: {
+          strictExecutionOrder: true,
           codeSplitting: {
-            groups: [{ name: 'vue', test: /\/node_modules\/(?:vue|vue-router|@vue\/[^/]+)\// }]
+            groups: assetGroups
           }
         }
       }
