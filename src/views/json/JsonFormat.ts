@@ -22,6 +22,42 @@ type JsonResult = {
   message: string;
 }
 
+const controlChars: { [key: string]: string } = {
+  '\b': '\\b',
+  '\f': '\\f',
+  '\n': '\\n',
+  '\r': '\\r',
+  '\t': '\\t'
+}
+
+/**
+ * 转义字符串字面量内的裸控制字符
+ *
+ * 双引号文本解包一层后，内层常残留日志/toString 带出的裸换行，JSON 规范不允许其出现在字符串字面量中，
+ * 直接 JSON.parse 会报 Bad control character。此处只处理字符串内部，结构空白保持原样。
+ *
+ * @param text 解包后的文本
+ */
+export const escapeControlChars = (text: string): string => {
+  let result = ''
+  let inString = false
+  let escaped = false
+  for (const char of text) {
+    if (escaped) {
+      escaped = false
+    } else if (inString && char === '\\') {
+      escaped = true
+    } else if (char === '"') {
+      inString = !inString
+    } else if (inString && char.charCodeAt(0) < 0x20) {
+      result += controlChars[char] || `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`
+      continue
+    }
+    result += char
+  }
+  return result
+}
+
 /**
  * JSONUtil
  *
@@ -90,6 +126,9 @@ class JSONUtil {
    * @param throwError 是否抛异常
    */
   public formatValidate = (tip: boolean = true, throwError?: boolean): JsonResult => {
+    // result 无响应式依赖，computed 只求值一次，上次失败写入的 error/message 会残留，须先复位
+    this.result.value.error = false
+    this.result.value.message = ''
     const originValue = this.getOriginJson()
     if (!originValue || originValue === '') {
       if (tip) {
@@ -105,7 +144,7 @@ class JSONUtil {
       if (isObject(lintValue) || isArray(lintValue)) {
         formatValue = JSON.stringify(lintValue, null, tabCount)
       } else if (isString(lintValue)) {
-        formatValue = JSON.stringify(JSON.parse(lintValue), null, tabCount)
+        formatValue = JSON.stringify(JSON.parse(escapeControlChars(lintValue)), null, tabCount)
       } else if (isObject(originValue) || isArray(originValue)) {
         formatValue = JSON.stringify(originValue, null, tabCount)
       } else {
@@ -162,10 +201,12 @@ class JSONUtil {
         const suffixStr = ' [@String]'
         for (let key in json.value) {
           const value = json.value[key]
-          if (isJsonString(value)) {
+          // 解包一层后内层常残留裸控制字符，isJsonString 会把它当非 JSON 静默跳过，故先转义再判定与解析
+          const jsonText = isString(value) ? escapeControlChars(value) : value
+          if (isJsonString(jsonText)) {
             delete json.value[key]
             key = suffix ? key + suffixStr : key
-            json.value[key] = JSON.parse(value)
+            json.value[key] = JSON.parse(jsonText)
             deepJsonForDelEscape(ref(json.value[key]), suffix)
           } else {
             if (!suffix && key.endsWith(suffixStr)) {
@@ -191,11 +232,31 @@ class JSONUtil {
 
 
   /**
+   * 整体是引号包裹的 JSON 文本时先解包一层
+   *
+   * 直接对 `"{\"a\":1}"` 替换 \" 会残留首尾引号，得到非法 JSON；内容本身不是 JSON 的引号文本（如 `"hello"`）保持原样。
+   *
+   * @param value 原始文本
+   */
+  private unwrapQuotedJson = (value: string): string => {
+    if (!value.startsWith('"') || !value.endsWith('"')) {
+      return value
+    }
+    try {
+      // 内层同样可能残留裸控制字符，解包后再转义一次，保证结果仍是合法 JSON
+      const text = escapeControlChars(JSON.parse(escapeControlChars(value)))
+      return isJsonString(text) ? text : value
+    } catch (e) {
+      return value
+    }
+  }
+
+  /**
    * 去除转义
    */
   public delEscape = (): JsonResult => {
     const value = this.getOriginJson() || ''
-    this.setResultValue(value.replace(/\\"/g, '"'))
+    this.setResultValue(this.unwrapQuotedJson(value).replace(/\\"/g, '"'))
     return this.getResult()
   }
 

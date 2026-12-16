@@ -5,11 +5,9 @@ import useFormat from './Format'
 import LogFormatSetting from '@/views/log/LogFormatSetting.vue'
 import { useSessionCache } from '@/utils/CacheData'
 import { MonacoDiffEditor, MonacoEditor } from '@/components/monaco'
-import { useClipboard } from '@/utils/Clipboard'
 import AffixButtonGroup from '@/components/AffixButtonGroup.vue'
 import { StrUtil } from '@/utils/StrUtil'
 import { message } from 'ant-design-vue'
-import ActionLink from '@/components/ActionLink.vue'
 
 const sessionCacheOrigin = useSessionCache('LogFormat_Origin')
 const sessionCacheModified = useSessionCache('LogFormat_Modified')
@@ -50,14 +48,11 @@ function dblClickHandler(value: string, target: Ref<string>) {
                 v-model="originValue"
                 @dblClick="originDblClickHandler"
                 @change="sessionCacheOrigin.cache"
+                language="kotlin"
                 class="any-monaco-editor"
   >
     <template #title>
-      <div class="tip-font">
-        Tip：
-        <ActionLink @click="useClipboard().pasteTextTo(val => originValue = val)">粘贴文本</ActionLink>
-        ，双击格式化
-      </div>
+      <div class="tip-font">Tip：双击格式化</div>
     </template>
   </MonacoEditor>
   <MonacoDiffEditor v-else
@@ -67,18 +62,11 @@ function dblClickHandler(value: string, target: Ref<string>) {
                     @modifiedChange="sessionCacheModified.cache"
                     @originDblClick="originDblClickHandler"
                     @modifiedDblClick="modifiedDblClickHandler"
+                    language="kotlin"
                     class="any-monaco-editor"
   >
     <template #title>
-      <div class="tip-font">
-        Tip：
-        <ActionLink @click="useClipboard().pasteTextTo(val => originValue = val)">粘贴左边</ActionLink>
-        ，双击格式化；
-        <ActionLink
-          @click="useClipboard().pasteTextTo(val => modifiedValue = val)">粘贴右边
-        </ActionLink>
-        ，双击格式化。
-      </div>
+      <div class="tip-font">Tip：双击格式化</div>
     </template>
   </MonacoDiffEditor>
   <AffixButtonGroup>

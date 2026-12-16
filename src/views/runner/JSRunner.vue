@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import './Context'
-import { useClipboard } from '@/utils/Clipboard'
 import { useSessionCache } from '@/utils/CacheData'
 import { MonacoEditor } from '@/components/monaco'
 import { Icon } from '@/components/icon'
@@ -85,14 +84,13 @@ const handleFormat = async () => {
 
 <template>
   <a-space direction="vertical" :size="20" style="width: 100%">
-    <MonacoEditor v-model="script" @change="sessionCache.cache" theme="vs-dark" language="javascript"
+    <MonacoEditor v-model="script" @change="sessionCache.cache" language="javascript"
                   height="calc(100vh - 400px)">
       <template #title>
         <a-flex align="center" gap="middle">
           <div class="tip-font">
             脚本：
             <a-flex gap="small" style="display: inline-flex">
-              <ActionLink @click="useClipboard().pasteTextTo(val => script = val)">粘贴脚本</ActionLink>
               <ActionLink @click="handleFormat">格式化</ActionLink>
               <ActionLink @click="script = StrUtil.compress(script)">压缩</ActionLink>
             </a-flex>

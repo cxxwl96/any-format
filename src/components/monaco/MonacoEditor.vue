@@ -4,13 +4,18 @@ import './languages'
 import { onBeforeUnmount, onMounted, type PropType, ref, watch } from 'vue'
 import {
   addCursorPositionWidget,
-  bindKey,
+  addEmptyHintWidget,
   bindResponsiveMinimap,
   defaultDiffOptions,
   defaultHeight,
   dragFileInEditorHandler,
   initMonacoEnvironment,
+  LANGUAGES,
+  linkifyHint,
+  openLanguageMenu,
+  openThemeMenu,
   replaceAllText,
+  type HintPart,
   type Language,
   type Theme
 } from '@/components/monaco/data'
@@ -34,13 +39,17 @@ const props = defineProps({
   placeholder: { type: String, required: false },
   options: { type: Object as PropType<monaco.editor.IStandaloneEditorConstructionOptions>, required: false }
 })
-const emits = defineEmits(['update:modelValue', 'change', 'dblClick'])
+const emits = defineEmits(['update:modelValue', 'change', 'dblClick', 'update:language', 'update:theme'])
 
 const editorRef = ref()
+const shortcutHelpRef = ref<InstanceType<typeof ShortcutHelp>>()
 let editor: monaco.editor.IStandaloneCodeEditor
 let model: monaco.editor.ITextModel
 let disposeResponsiveMinimap: (() => void) | undefined
+let refreshStatusBar: (() => void) | undefined
 const wordWrap = ref(props.wordWrap)
+// 状态条就地切主题时，props 不会变，本地存一份当前主题
+const theme = ref<Theme>(props.theme)
 watch(() => props.modelValue, value => {
   if (model?.getValue() != value) {
     model?.setValue(value)
@@ -49,18 +58,59 @@ watch(() => props.modelValue, value => {
 watch(() => props.language, value => {
   if (model) {
     monaco.editor.setModelLanguage(model, value)
+    refreshStatusBar?.()
   }
 })
 watch(() => props.theme, value => {
+  theme.value = value
+})
+watch(theme, value => {
   editor?.updateOptions({
     theme: value
   })
+  refreshStatusBar?.()
 })
 watch(() => wordWrap.value, value => {
   editor?.updateOptions({
     wordWrap: value ? 'on' : 'off'
   })
 })
+
+// 空内容提示：粘贴写回编辑器；快捷键弹窗挂在工具栏上，隐藏工具栏时不留死链接
+const buildHintLines = () => {
+  if (props.readOnly) {
+    return []
+  }
+  const shortcuts: HintPart[] = props.showTool
+    ? [{ text: '查看' }, { text: '快捷键', action: () => shortcutHelpRef.value?.open() }, { text: '、选择' }]
+    : [{ text: '选择' }]
+  return [
+    linkifyHint(props.placeholder || defaultDiffOptions.placeholder || '', '粘贴文本', handlePaste),
+    [
+      ...shortcuts,
+      { text: '语言', action: (el: HTMLElement) => openLanguageMenu(el, LANGUAGES, currentLanguage(), handlePickLanguage) },
+      { text: '、切换' },
+      { text: '主题', action: (el: HTMLElement) => openThemeMenu(el, theme.value, handlePickTheme) }
+    ]
+  ]
+}
+
+// 以模型为准：页面没接 update:language 时 props.language 会停在初始值
+const currentLanguage = (): Language => (model?.getLanguageId() || props.language) as Language
+// 菜单打开后焦点在搜索框里，选完要还给编辑器
+const handlePickLanguage = (lang: Language) => {
+  if (model) {
+    monaco.editor.setModelLanguage(model, lang)
+  }
+  emits('update:language', lang)
+  // 改语言不会触发 Monaco 的任何编辑器事件，状态条只能手动刷
+  refreshStatusBar?.()
+  editor?.focus()
+}
+const handlePickTheme = (value: Theme) => {
+  theme.value = value
+  emits('update:theme', value)
+}
 
 // 初始化编辑器
 onMounted(() => {
@@ -78,7 +128,7 @@ onMounted(() => {
     },
     renderLineHighlight: props.readOnly ? 'none' : 'all', // 启用当前行高亮显示的呈现
     lineNumbers: props.lineNumbers ? 'on' : 'off', // 显示行号
-    placeholder: props.readOnly ? '' : props.placeholder || defaultDiffOptions.placeholder,
+    placeholder: '', // 空内容提示由 addEmptyHintWidget 自绘，Monaco 内置的纯文本 placeholder 会重叠
     ...props.options
   })
   editor.setModel(model = monaco.editor.createModel(props.modelValue, props.language))
@@ -87,8 +137,17 @@ onMounted(() => {
     model.setValue(props.modelValue)
   }
 
-  // 光标行列位置
-  addCursorPositionWidget(editor, props.theme)
+  // 右下角状态条：行列、字数、语言、主题
+  refreshStatusBar = addCursorPositionWidget(editor, {
+    languages: LANGUAGES,
+    getTheme: () => theme.value,
+    getLanguage: currentLanguage,
+    onPickLanguage: handlePickLanguage,
+    onPickTheme: handlePickTheme
+  })
+
+  // 空内容提示
+  addEmptyHintWidget(editor, buildHintLines())
 
   // change事件
   model.onDidChangeContent(() => {
@@ -107,9 +166,6 @@ onMounted(() => {
     // drag事件
     dragFileInEditorHandler(editor)
   }
-
-  // 绑定键盘事件
-  bindKey(editor, editorRef.value)
 
   // 高度设置
   if (String(props.height) === 'auto') {
@@ -134,6 +190,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
   disposeResponsiveMinimap?.()
   editor?.dispose()
+  // 编辑器只回收自己创建的模型，setModel 换进去的要手动销毁，否则每次切页都漏一个
+  model?.dispose()
 })
 
 // 粘贴
@@ -201,10 +259,12 @@ const handleClearText = () => {
                       size="small"
             />
           </a-tooltip>
-          <ShortcutHelp />
+          <ShortcutHelp ref="shortcutHelpRef" :get-editor="() => editor" />
         </a-space>
       </a-col>
     </a-row>
-    <div ref="editorRef" v-bind="$attrs" class="a-monaco-editor" />
+    <div class="a-monaco-editor-area">
+      <div ref="editorRef" v-bind="$attrs" class="a-monaco-editor" />
+    </div>
   </a-flex>
 </template>

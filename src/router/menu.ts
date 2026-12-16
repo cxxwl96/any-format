@@ -21,6 +21,11 @@ const menus: MenuItem[] = [
     component: () => import('@/views/xml/XmlFormat.vue'),
   },
   {
+    label: 'Code',
+    key: 'Code',
+    component: () => import('@/views/code/Code.vue')
+  },
+  {
     label: '转换',
     key: 'DataTransfer',
     component: () => import('@/views/DataTransfer/DataTransfer.vue'),
@@ -29,11 +34,6 @@ const menus: MenuItem[] = [
     label: '简/繁',
     key: 'OpenCC',
     component: () => import('@/views/opencc/OpenCCTransfer.vue'),
-  },
-  {
-    label: '文本对比',
-    key: 'TextCompare',
-    component: () => import('@/views/comparator/TextComparator.vue')
   },
   {
     label: 'QRCode',

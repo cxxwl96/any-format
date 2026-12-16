@@ -4,7 +4,7 @@ import x2js from 'x2js'
 import jsToInterface from 'js-to-interface'
 import type { Language } from '@/components/monaco/data'
 import { isJsonString } from '@/utils/is'
-import { useJSONUtil } from '@/views/json/JsonFormat'
+import { escapeControlChars, useJSONUtil } from '@/views/json/JsonFormat'
 import { ref } from 'vue'
 
 export type Type = 'JSON' | 'XML' | 'YAML' | 'TypeScript'
@@ -122,15 +122,17 @@ export class DataTransfer {
     if (!this.value) {
       return ''
     }
-    if (!isJsonString(this.value)) {
+    // 文本内残留裸控制字符时按 JSON 字符串规则转义：否则解析不了，生成的代码里也是非法字面量
+    const json = escapeControlChars(this.value)
+    if (!isJsonString(json)) {
       throw new Error('only supports JSON to TypeScript')
     }
-    const obj = JSON.parse(this.value)
+    const obj = JSON.parse(json)
 
     let result = jsToInterface(obj, { fKey: 'Root' }).join('\n')
     // 兼容逻辑
     result = result.replace(/\( (string|number|boolean) \)/g, '$1')
-    return `${result}\nconst data: Root = ${this.value}`
+    return `${result}\nconst data: Root = ${json}`
   }
 
   /**

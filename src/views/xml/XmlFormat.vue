@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { useClipboard } from '@/utils/Clipboard'
 import { useSessionCache } from '@/utils/CacheData'
 import { MonacoDiffEditor, MonacoEditor } from '@/components/monaco'
 import DataTransferButton from '@/views/DataTransfer/DataTransferButton.vue'
@@ -8,7 +7,6 @@ import AffixButtonGroup from "@/components/AffixButtonGroup.vue";
 import { StrUtil } from '@/utils/StrUtil'
 import { useXMLUtil } from '@/views/xml/XmlFormat'
 import { SwapOutlined } from '@ant-design/icons-vue'
-import ActionLink from '@/components/ActionLink.vue'
 
 const sessionCache = useSessionCache('XmlFormat')
 const data = ref<{
@@ -37,16 +35,14 @@ watch(
 
 <template>
   <MonacoEditor v-if="data.view==='MonacoEditor'"
-                language="xml"
                 v-model="originValue"
                 @change="(value) => data.originValue = value"
                 @dblClick="originUtil.format"
+                language="xml"
                 class="any-monaco-editor"
   >
     <template #title>
-      <div class="tip-font">
-        Tip：<ActionLink @click="useClipboard().pasteTextTo((value) => originValue = value)">粘贴文本</ActionLink>，双击格式化
-      </div>
+      <div class="tip-font">Tip：双击格式化</div>
     </template>
   </MonacoEditor>
   <MonacoDiffEditor v-if="data.view==='MonacoDiffEditor'"
@@ -56,13 +52,11 @@ watch(
                     @modifiedChange="(value) => data.modifyValue = value"
                     @originDblClick="originUtil.format"
                     @modifiedDblClick="modifyUtil.format"
+                    language="xml"
                     class="any-monaco-editor"
   >
     <template #title>
-      <div class="tip-font">
-        Tip：<ActionLink @click="useClipboard().pasteTextTo((value) => originValue = value)">粘贴左边</ActionLink>，双击格式化；<ActionLink
-        @click="useClipboard().pasteTextTo((value) => modifyValue = value)">粘贴右边</ActionLink>，双击格式化。
-      </div>
+      <div class="tip-font">Tip：双击格式化</div>
     </template>
   </MonacoDiffEditor>
   <a-row>

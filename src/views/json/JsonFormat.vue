@@ -2,7 +2,6 @@
 import { JsonEditor } from '@/components/CodeEditor'
 import { ref, watch } from 'vue'
 import { SwapOutlined } from '@ant-design/icons-vue'
-import { useClipboard } from '@/utils/Clipboard'
 import { useSessionCache } from '@/utils/CacheData'
 import { MonacoDiffEditor, MonacoEditor } from '@/components/monaco'
 import DataTransferButton from '@/views/DataTransfer/DataTransferButton.vue'
@@ -11,7 +10,6 @@ import { StrUtil } from '@/utils/StrUtil'
 import { type ClearOption, useJSONUtil } from '@/views/json/JsonFormat'
 import { message } from 'ant-design-vue'
 import JsonPath from '@/views/json/JsonPath.vue'
-import ActionLink from '@/components/ActionLink.vue'
 
 const sessionCache = useSessionCache('JsonFormat')
 
@@ -96,9 +94,7 @@ watch(
                 class="any-monaco-editor"
   >
     <template #title>
-      <div class="tip-font">
-        Tip：<ActionLink @click="useClipboard().pasteTextTo(val => originValue = val)">粘贴文本</ActionLink>，双击格式化
-      </div>
+      <div class="tip-font">Tip：双击格式化</div>
     </template>
   </MonacoEditor>
   <MonacoDiffEditor v-if="data.view==='MonacoDiffEditor'"
@@ -108,13 +104,11 @@ watch(
                     @modifiedChange="(value) => data.modifyValue = value"
                     @originDblClick="originUtil.formatValidate"
                     @modifiedDblClick="modifyUtil.formatValidate"
+                    language="json"
                     style="max-height: calc(100vh - 160px)"
   >
     <template #title>
-      <div class="tip-font">
-        Tip：<ActionLink @click="useClipboard().pasteTextTo(val => originValue = val)">粘贴左边</ActionLink>，双击格式化；<ActionLink
-        @click="useClipboard().pasteTextTo(val => modifyValue = val)">粘贴右边</ActionLink>，双击格式化。
-      </div>
+      <div class="tip-font">Tip：双击格式化</div>
     </template>
   </MonacoDiffEditor>
   <JsonEditor v-if="data.view==='JsonEditor'" v-model="originValue" mode="tree" />

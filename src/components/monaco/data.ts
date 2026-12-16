@@ -3,18 +3,106 @@ import { handleReadDragFileEvent } from '@/utils/Event'
 import editorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker'
 import jsonWorker from 'monaco-editor/esm/vs/language/json/json.worker?worker'
 import tsWorker from 'monaco-editor/esm/vs/language/typescript/ts.worker?worker'
-import { handleToggleFullScreen } from '@/utils/FullScreen'
+import { registerBrowserSafeKeybindings } from './shortcuts'
 import './monaco.css'
 
-export type Theme = 'vs' | 'vs-dark' | 'hs-light' | 'hs-black'
-// 只允许 languages.ts 里已注册的语言，新增语言时同步补充对应 contribution
-export type Language =
-  'plaintext'
-  | 'json'
-  | 'xml'
-  | 'yaml'
-  | 'javascript'
-  | 'typescript'
+export type Theme = 'vs' | 'vs-dark' | 'hc-light' | 'hc-black'
+// Monaco 独立版内置的 4 个主题（hc-* 是高对比），右下角状态条的“切换主题”用它
+export const THEMES: { value: Theme; label: string }[] = [
+  { value: 'vs', label: '浅色' },
+  { value: 'vs-dark', label: '深色' },
+  { value: 'hc-light', label: '高对比浅色' },
+  { value: 'hc-black', label: '高对比深色' }
+]
+export const themeLabel = (theme: Theme) => THEMES.find((item) => item.value === theme)?.label || theme
+export const isDarkTheme = (theme: Theme) => theme === 'vs-dark' || theme === 'hc-black'
+// languages.ts 注册了 Monaco 全部内置语言，这里按字母序列出，props.language 只允许这些值
+export const LANGUAGES = [
+  'abap',
+  'apex',
+  'azcli',
+  'bat',
+  'bicep',
+  'cameligo',
+  'clojure',
+  'coffee',
+  'cpp',
+  'csharp',
+  'csp',
+  'css',
+  'cypher',
+  'dart',
+  'dockerfile',
+  'ecl',
+  'elixir',
+  'flow9',
+  'freemarker2',
+  'fsharp',
+  'go',
+  'graphql',
+  'handlebars',
+  'hcl',
+  'html',
+  'ini',
+  'java',
+  'javascript',
+  'json',
+  'julia',
+  'kotlin',
+  'less',
+  'lexon',
+  'liquid',
+  'lua',
+  'm3',
+  'markdown',
+  'mdx',
+  'mips',
+  'msdax',
+  'mysql',
+  'objective-c',
+  'pascal',
+  'pascaligo',
+  'perl',
+  'pgsql',
+  'php',
+  'pla',
+  'plaintext',
+  'postiats',
+  'powerquery',
+  'powershell',
+  'protobuf',
+  'pug',
+  'python',
+  'qsharp',
+  'r',
+  'razor',
+  'redis',
+  'redshift',
+  'restructuredtext',
+  'ruby',
+  'rust',
+  'sb',
+  'scala',
+  'scheme',
+  'scss',
+  'shell',
+  'solidity',
+  'sophia',
+  'sparql',
+  'sql',
+  'st',
+  'swift',
+  'systemverilog',
+  'tcl',
+  'twig',
+  'typescript',
+  'typespec',
+  'vb',
+  'wgsl',
+  'xml',
+  'yaml'
+] as const
+export type Language = typeof LANGUAGES[number]
 export const defaultDiffOptions: monaco.editor.IStandaloneDiffEditorConstructionOptions = {
   theme: 'vs', // 主题，'vs','vs-dark','hc-black','hc-light'
   renderSideBySide: true, // 是否side模式
@@ -30,12 +118,7 @@ export const defaultDiffOptions: monaco.editor.IStandaloneDiffEditorConstruction
   },
   onlyShowAccessibleDiffViewer: false, //只显示差异审查模式。
   columnSelection: false, // 列选择模式，是否启用列编辑
-  placeholder: `粘贴文本或拖拽文件...
-
-      Ctrl/Cmd + Shift + F: 查找
-      Ctrl/Cmd + Shift + R: 替换
-      Ctrl/Cmd + Shift + S: 全屏
-      Ctrl/Cmd + Shift + D: 列选择模式切换`,
+  placeholder: '粘贴文本或拖拽文件...',
   find: {
     cursorMoveOnType: true
   },
@@ -100,6 +183,8 @@ export const initMonacoEnvironment = () => {
       return new editorWorker()
     }
   }
+  // 键位以 Monaco 自带为准，只补充浏览器会抢走的键
+  registerBrowserSafeKeybindings()
 }
 
 // 拖拽文件到编辑器内
@@ -156,11 +241,36 @@ export const bindResponsiveMinimap = (
   return () => observer.disconnect()
 }
 
-// Monaco 无内置状态栏，用 overlay widget 在编辑区右下角显示光标行列
-export const addCursorPositionWidget = (codeEditor: monaco.editor.IStandaloneCodeEditor, theme: Theme) => {
+// Monaco 无内置状态栏，用 overlay widget 在编辑区右下角做状态条：行列可点着跳，语言/主题可点着切
+export type StatusBarOptions = {
+  languages: readonly Language[]
+  getTheme: () => Theme
+  getLanguage: () => Language
+  onPickLanguage: (lang: Language) => void
+  onPickTheme: (theme: Theme) => void
+}
+
+export const addCursorPositionWidget = (codeEditor: monaco.editor.IStandaloneCodeEditor, options: StatusBarOptions) => {
   const node = document.createElement('div')
   node.className = 'a-monaco-cursor-position'
-  node.dataset.theme = theme === 'vs-dark' || theme === 'hs-black' ? 'dark' : 'light'
+  const makeButton = (title: string) => {
+    const btn = document.createElement('button')
+    btn.type = 'button'
+    btn.className = 'a-monaco-cursor-btn'
+    btn.title = title
+    // 不抢编辑器焦点，点完还能接着打字
+    btn.addEventListener('mousedown', (e) => e.preventDefault())
+    return btn
+  }
+  const jump = makeButton('点击跳转到指定行列')
+  const count = document.createElement('span')
+  count.className = 'a-monaco-cursor-count'
+  const langBtn = makeButton('切换语言')
+  const themeBtn = makeButton('切换主题')
+  const badge = document.createElement('span')
+  badge.className = 'a-monaco-cursor-badge'
+  badge.textContent = '列选择模式'
+  node.append(jump, count, langBtn, themeBtn)
   codeEditor.addOverlayWidget({
     getId: () => 'a-monaco-cursor-position',
     getDomNode: () => node,
@@ -168,18 +278,92 @@ export const addCursorPositionWidget = (codeEditor: monaco.editor.IStandaloneCod
       preference: monaco.editor.OverlayWidgetPositionPreference.BOTTOM_RIGHT_CORNER
     })
   })
-  const updateCursorPosition = () => {
+
+  const render = () => {
+    const model = codeEditor.getModel()
     const position = codeEditor.getPosition()
-    if (!position) {
+    const selection = codeEditor.getSelection()
+    const theme = options.getTheme()
+    node.dataset.theme = isDarkTheme(theme) ? 'dark' : 'light'
+    jump.textContent = position ? `${position.lineNumber}:${position.column}` : '1:1'
+    const selectedLength = selection && !selection.isEmpty() ? model?.getValueInRange(selection).length || 0 : 0
+    count.textContent = `${selectedLength}/${model?.getValueLength() || 0}`
+    langBtn.textContent = options.getLanguage()
+    themeBtn.textContent = themeLabel(theme)
+    // 列选择模式没有光标形状变化，只能靠这里提示，否则用户分不清模式是否开启
+    const columnSelection = codeEditor.getOption(monaco.editor.EditorOption.columnSelection)
+    if (columnSelection && !badge.isConnected) {
+      node.appendChild(badge)
+    } else if (!columnSelection && badge.isConnected) {
+      badge.remove()
+    }
+  }
+
+  const gotoPosition = (text: string) => {
+    const model = codeEditor.getModel()
+    const matched = /^(\d+)(?:\s*[:：,]\s*(\d+))?$/.exec(text.trim())
+    if (!model || !matched) {
       return
     }
-    const selection = codeEditor.getSelection()
-    const selectedLength = selection && !selection.isEmpty() ? codeEditor.getModel()?.getValueInRange(selection).length || 0 : 0
-    node.textContent = `行 ${position.lineNumber}，列 ${position.column}` + (selectedLength ? `，选中 ${selectedLength} 字符` : '')
+    const lineNumber = Math.min(Math.max(Number(matched[1]), 1), model.getLineCount())
+    const column = Math.min(Math.max(Number(matched[2] || 1), 1), model.getLineMaxColumn(lineNumber))
+    codeEditor.setPosition({ lineNumber, column })
+    codeEditor.revealLineInCenterIfOutsideViewport(lineNumber)
+    codeEditor.focus()
   }
-  codeEditor.onDidChangeCursorPosition(updateCursorPosition)
-  codeEditor.onDidChangeCursorSelection(updateCursorPosition)
-  updateCursorPosition()
+
+  // 点行列就地变成输入框，回车跳转、Esc 取消
+  jump.addEventListener('click', () => {
+    const input = document.createElement('input')
+    input.className = 'a-monaco-cursor-input'
+    input.value = jump.textContent || ''
+    input.setAttribute('aria-label', '跳转到行列')
+    node.replaceChild(input, jump)
+    input.focus()
+    input.select()
+    let closed = false
+    const finish = (apply: boolean) => {
+      if (closed) {
+        return
+      }
+      closed = true
+      if (apply) {
+        gotoPosition(input.value)
+      }
+      node.replaceChild(jump, input)
+      render()
+    }
+    input.addEventListener('keydown', (e) => {
+      e.stopPropagation()
+      if (e.key === 'Enter') {
+        // 回车会把焦点还给编辑器，不挡默认动作的话换行会打进文档
+        e.preventDefault()
+        finish(true)
+      } else if (e.key === 'Escape') {
+        finish(false)
+      }
+    })
+    input.addEventListener('blur', () => finish(true))
+  })
+  langBtn.addEventListener('click', () => openLanguageMenu(langBtn, options.languages, options.getLanguage(), (lang) => {
+    options.onPickLanguage(lang)
+    render()
+  }))
+  themeBtn.addEventListener('click', () => openThemeMenu(themeBtn, options.getTheme(), (theme) => {
+    options.onPickTheme(theme)
+    render()
+  }))
+
+  codeEditor.onDidChangeCursorPosition(render)
+  codeEditor.onDidChangeCursorSelection(render)
+  codeEditor.onDidChangeModelContent(render)
+  codeEditor.onDidChangeModel(render)
+  codeEditor.onDidChangeConfiguration((e) => {
+    if (e.hasChanged(monaco.editor.EditorOption.columnSelection)) {
+      render()
+    }
+  })
+  render()
 
   // 宿主过窄（如上下对比时左侧只剩行号栏）时隐藏浮层，避免溢出到相邻区域
   const host = codeEditor.getDomNode()
@@ -190,53 +374,204 @@ export const addCursorPositionWidget = (codeEditor: monaco.editor.IStandaloneCod
     observer.observe(host)
     node.style.visibility = host.clientWidth >= 200 ? '' : 'hidden'
   }
+
+  // 主题不在 Monaco 公开的 EditorOption 里，外部改了主题只能回来手动刷新
+  return render
 }
 
-export const bindKey = (editor: monaco.editor.IStandaloneCodeEditor, node: HTMLElement) => {
-  // 1、Ctrl/Cmd + Shift + F: 查找
-  // 2、Ctrl/Cmd + Shift + R: 替换
-  node.addEventListener('keydown', e => {
-    // 在 Windows 系统中，metaKey 通常对应 Windows 键（徽标键）。在 Mac 系统中，metaKey 对应 Command 键（⌘）。
-    // 查找
-    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === 'f') {
-      editor?.getAction('actions.find')?.run()
-      e.preventDefault()
-      e.stopPropagation()
+// Monaco 的 placeholder 只能是纯文本，空内容提示改用自绘浮层，好挂可点击片段
+export type HintPart = { text: string; action?: (el: HTMLElement) => void }
+
+/** 把文案里出现的指定词换成可点击片段，其余保持纯文本 */
+export const linkifyHint = (text: string, label: string, action: (el: HTMLElement) => void): HintPart[] => {
+  const start = text.indexOf(label)
+  if (start < 0) {
+    return [{ text }]
+  }
+  return [
+    { text: text.slice(0, start) },
+    { text: label, action },
+    { text: text.slice(start + label.length) }
+  ].filter((part) => part.text)
+}
+
+export const addEmptyHintWidget = (codeEditor: monaco.editor.IStandaloneCodeEditor, lines: HintPart[][]) => {
+  if (!lines.length) {
+    return
+  }
+  const node = document.createElement('div')
+  node.className = 'a-monaco-empty-hint'
+  lines.forEach((parts) => {
+    const row = document.createElement('div')
+    parts.forEach((part) => {
+      if (!part.action) {
+        row.appendChild(document.createTextNode(part.text))
+        return
+      }
+      const link = document.createElement('button')
+      link.type = 'button'
+      link.className = 'a-monaco-empty-hint-link'
+      link.textContent = part.text
+      // 阻止默认行为，点链接不会让编辑器失焦、也不会把光标挪走
+      link.addEventListener('mousedown', (e) => e.preventDefault())
+      link.addEventListener('click', () => part.action?.(link))
+      row.appendChild(link)
+    })
+    node.appendChild(row)
+  })
+  codeEditor.addOverlayWidget({
+    getId: () => 'a-monaco-empty-hint',
+    getDomNode: () => node,
+    // 返回 null 表示自己定位，和 Monaco 内置 placeholder 用同一套坐标，保证和首行文字对齐
+    getPosition: () => null
+  })
+  const update = () => {
+    const model = codeEditor.getModel()
+    if (!model || model.getValueLength() > 0) {
+      node.style.display = 'none'
+      return
     }
-    // 替换
-    else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === 'r') {
-      editor?.getAction('editor.action.startFindReplaceAction')?.run()
+    const info = codeEditor.getLayoutInfo()
+    node.style.display = ''
+    node.style.left = `${info.contentLeft}px`
+    node.style.top = `${codeEditor.getTopForLineNumber(1)}px`
+    node.style.width = `${info.contentWidth - info.verticalScrollbarWidth}px`
+    node.style.fontFamily = String(codeEditor.getOption(monaco.editor.EditorOption.fontFamily))
+    node.style.fontSize = `${codeEditor.getOption(monaco.editor.EditorOption.fontSize)}px`
+    node.style.lineHeight = `${codeEditor.getOption(monaco.editor.EditorOption.lineHeight)}px`
+  }
+  codeEditor.onDidLayoutChange(update)
+  codeEditor.onDidChangeModelContent(update)
+  update()
+}
+
+// Monaco 独立版没有 VS Code 的 ⌘K M 语言选择器，这里自绘一个下拉
+const openMenus = new WeakMap<HTMLElement, () => void>()
+
+type PickItem = { value: string; label?: string }
+
+/**
+ * 在锚点旁弹出单选菜单（候选多时带搜索），再次点击同一个锚点则收起
+ *
+ * @param anchor 触发菜单的元素
+ * @param items 候选项，label 缺省用 value
+ * @param current 当前值
+ * @param onPick 选中回调
+ * @param title 菜单种类，用于搜索框占位和无匹配文案
+ */
+const openPickMenu = (anchor: HTMLElement, items: PickItem[], current: string, onPick: (value: string) => void, title: string) => {
+  const closeExisting = openMenus.get(anchor)
+  if (closeExisting) {
+    closeExisting()
+    return
+  }
+  const host = anchor.closest('.monaco-editor')
+  if (!host) {
+    return
+  }
+  const menu = document.createElement('div')
+  menu.className = 'a-monaco-hint-menu'
+  const search = document.createElement('input')
+  search.className = 'a-monaco-hint-menu-search'
+  search.placeholder = `搜索${title}`
+  const list = document.createElement('div')
+  list.className = 'a-monaco-hint-menu-list'
+  const empty = document.createElement('div')
+  empty.className = 'a-monaco-hint-menu-empty'
+  empty.textContent = `无匹配${title}`
+  const rows = items.map((item) => {
+    const el = document.createElement('button')
+    el.type = 'button'
+    el.className = 'a-monaco-hint-menu-item'
+    if (item.value === current) {
+      el.classList.add('is-active')
+    }
+    el.textContent = item.label || item.value
+    // 不抢搜索框的焦点，连着打字能继续筛
+    el.addEventListener('mousedown', (e) => e.preventDefault())
+    el.addEventListener('click', () => {
+      onPick(item.value)
+      close()
+    })
+    list.appendChild(el)
+    return { text: `${item.value} ${item.label || ''}`.toLowerCase(), el }
+  })
+  const filter = () => {
+    const keyword = search.value.trim().toLowerCase()
+    const matched = rows.filter((row) => {
+      const hit = row.text.includes(keyword)
+      row.el.style.display = hit ? '' : 'none'
+      return hit
+    })
+    empty.style.display = matched.length ? 'none' : ''
+    return matched
+  }
+  search.addEventListener('input', filter)
+  search.addEventListener('keydown', (e) => {
+    e.stopPropagation()
+    if (e.key === 'Enter') {
       e.preventDefault()
-      e.stopPropagation()
+      filter()[0]?.el.click()
     }
   })
-  editor.onKeyDown((e) => {
-    // 阻止 Monaco 编辑器默认的按键处理
-    // 查找
-    if ((e.ctrlKey || e.metaKey) && e.keyCode === monaco.KeyCode.KeyF && !e.shiftKey && !e.altKey) {
+  const close = () => {
+    openMenus.delete(anchor)
+    menu.remove()
+    document.removeEventListener('mousedown', onDocMouseDown, true)
+    document.removeEventListener('keydown', onKeyDown, true)
+  }
+  const onDocMouseDown = (e: MouseEvent) => {
+    if (e.target !== anchor && !menu.contains(e.target as Node)) {
+      close()
+    }
+  }
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') {
       e.stopPropagation()
+      close()
     }
-    // 替换
-    if (e.altKey && (e.ctrlKey || e.metaKey) && e.keyCode === monaco.KeyCode.KeyF) {
-      e.stopPropagation()
-    }
-  })
+  }
+  // 主题只有 4 个，不值得给搜索框
+  const searchable = items.length > 8
+  if (!searchable) {
+    search.style.display = 'none'
+  }
+  menu.appendChild(search)
+  menu.appendChild(list)
+  menu.appendChild(empty)
+  host.appendChild(menu)
+  const hostRect = host.getBoundingClientRect()
+  const anchorRect = anchor.getBoundingClientRect()
+  // 状态条贴着右下角，下方放不下就往上翻，列表高度按那一侧的剩余空间收
+  const belowSpace = hostRect.bottom - anchorRect.bottom - 8
+  const aboveSpace = anchorRect.top - hostRect.top - 8
+  const placeBelow = belowSpace >= aboveSpace
+  const room = Math.max(placeBelow ? belowSpace : aboveSpace, 120)
+  const base = Math.max(60, Math.min(240, room - (searchable ? 52 : 12)))
+  list.style.maxHeight = `${base}px`
+  // 搜索框和内边距按实测校正，别让菜单压到状态条或溢出编辑器
+  const overflow = menu.getBoundingClientRect().height - room
+  if (overflow > 0) {
+    list.style.maxHeight = `${Math.max(40, base - overflow)}px`
+  }
+  const menuRect = menu.getBoundingClientRect()
+  const left = Math.min(Math.max(anchorRect.left - hostRect.left, 4), Math.max(4, hostRect.width - menuRect.width - 4))
+  const top = placeBelow ? anchorRect.bottom - hostRect.top + 4 : anchorRect.top - hostRect.top - menuRect.height - 4
+  menu.style.left = `${left}px`
+  menu.style.top = `${Math.min(Math.max(4, top), Math.max(4, hostRect.height - menuRect.height - 4))}px`
+  openMenus.set(anchor, close)
+  document.addEventListener('mousedown', onDocMouseDown, true)
+  document.addEventListener('keydown', onKeyDown, true)
+  if (searchable) {
+    // 内置语言有 83 个，滚着翻不如直接敲
+    search.focus()
+  }
+}
 
-  // 3、Ctrl/Cmd + Shift + S: 全屏
-  editor.addCommand(
-    monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyS,
-    () => {
-      handleToggleFullScreen(node || undefined)
-    }
-  )
+export const openLanguageMenu = (anchor: HTMLElement, languages: readonly Language[], current: Language, onPick: (lang: Language) => void) => {
+  openPickMenu(anchor, languages.map((value) => ({ value })), current, (value) => onPick(value as Language), '语言')
+}
 
-  // 4、Ctrl/Cmd + Shift + D: 列选择模式切换
-  editor.addCommand(
-    monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyD,
-    () => {
-      editor.updateOptions({
-        columnSelection: !editor.getRawOptions().columnSelection
-      })
-    }
-  )
+export const openThemeMenu = (anchor: HTMLElement, current: Theme, onPick: (theme: Theme) => void) => {
+  openPickMenu(anchor, THEMES, current, (value) => onPick(value as Theme), '主题')
 }

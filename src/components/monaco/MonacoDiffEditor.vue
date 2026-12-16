@@ -6,13 +6,18 @@ import {computed, onBeforeUnmount, onMounted, type PropType, ref, watch} from 'v
 import {handleToggleFullScreen} from '@/utils/FullScreen'
 import {
   addCursorPositionWidget,
-  bindKey,
+  addEmptyHintWidget,
   bindResponsiveMinimap,
   defaultDiffOptions,
   defaultHeight,
   dragFileInEditorHandler,
   initMonacoEnvironment,
+  LANGUAGES,
+  linkifyHint,
+  openLanguageMenu,
+  openThemeMenu,
   replaceAllText,
+  type HintPart,
   type Language,
   type Theme
 } from './data'
@@ -26,6 +31,7 @@ import {
   WarningFilled
 } from '@ant-design/icons-vue'
 import { Modal } from 'ant-design-vue'
+import { useClipboard } from '@/utils/Clipboard'
 import ActionLink from '@/components/ActionLink.vue'
 import ShortcutHelp from '@/components/monaco/ShortcutHelp.vue'
 
@@ -39,20 +45,75 @@ const props = defineProps({
   height: {type: String || 'auto', required: false, default: 'auto'},
   options: {type: Object as PropType<monaco.editor.IStandaloneDiffEditorConstructionOptions>, required: false}
 })
-const emits = defineEmits(['update:originValue', 'update:modifiedValue', 'originChange', 'modifiedChange', 'originDblClick', 'modifiedDblClick'])
+const emits = defineEmits(['update:originValue', 'update:modifiedValue', 'originChange', 'modifiedChange', 'originDblClick', 'modifiedDblClick', 'update:language', 'update:theme'])
 
 const editorRef = ref()
+const shortcutHelpRef = ref<InstanceType<typeof ShortcutHelp>>()
 let editor: monaco.editor.IStandaloneDiffEditor
 let originModel: monaco.editor.ITextModel
 let modifiedModel: monaco.editor.ITextModel
 const showDiff = ref<boolean>(false) // 是否只显示差异
 const side = ref<boolean>(window.innerWidth >= 768) // 窄屏默认上下对比，避免两栏各占一半宽度
 const wordWrap = ref(props.wordWrap) // 是否自动换行
+const theme = ref<Theme>(props.theme) // 状态条就地切主题时，props 不会变，本地存一份
 const diffCount = ref<number>(0) // 差异个数
+const focusedSide = ref<'original' | 'modified'>('modified') // 快捷键说明按当前聚焦的一侧取键位
 const currentDiffIndex = ref<number>(0) // 当前差异索引（从1开始）
 let lineChanges: monaco.editor.ILineChange[] = [] // 差异行信息
 let disposeResponsiveMinimap: (() => void) | undefined
+// 两侧状态条都要跟着刷新：语言和主题是一次改两侧的
+let refreshStatusBars: (() => void)[] = []
 const currentDiffLabel = computed(() => diffCount.value > 0 ? `${currentDiffIndex.value}/${diffCount.value}` : '')
+
+// 快捷键说明按当前聚焦的那一侧取键位：差异编辑器两侧的命令集不同
+const getFocusedEditor = () =>
+  focusedSide.value === 'original' ? editor.getOriginalEditor() : editor.getModifiedEditor()
+
+// 空内容提示：粘贴写回所在侧，快捷键说明也按所在侧取键位
+const buildHintLines = (side: monaco.editor.IStandaloneCodeEditor) => {
+  const shortcuts: HintPart[] = props.showTool
+    ? [
+      { text: '查看' },
+      { text: '快捷键', action: () => { side.focus(); shortcutHelpRef.value?.open() } },
+      { text: '、选择' }
+    ]
+    : [{ text: '选择' }]
+  return [
+    linkifyHint(defaultDiffOptions.placeholder || '', '粘贴文本', () => {
+      useClipboard().pasteTextTo((value) => {
+        replaceAllText(side, value)
+        side.focus()
+      })
+    }),
+    [
+      ...shortcuts,
+      { text: '语言', action: (el: HTMLElement) => openLanguageMenu(el, LANGUAGES, currentLanguage(side), (lang) => {
+          // 菜单打开后焦点在搜索框里，选完要还给当前侧
+          handlePickLanguage(lang)
+          side.focus()
+        }) },
+      { text: '、切换' },
+      { text: '主题', action: (el: HTMLElement) => openThemeMenu(el, theme.value, handlePickTheme) }
+    ]
+  ]
+}
+
+// 两侧语言保持一致：只改一侧会让 diff 按不同语法渲染
+const applyLanguage = (lang: Language) => {
+  originModel && monaco.editor.setModelLanguage(originModel, lang)
+  modifiedModel && monaco.editor.setModelLanguage(modifiedModel, lang)
+  refreshStatusBars.forEach(refresh => refresh())
+}
+const handlePickLanguage = (lang: Language) => {
+  applyLanguage(lang)
+  emits('update:language', lang)
+}
+const currentLanguage = (side: monaco.editor.IStandaloneCodeEditor): Language =>
+  (side.getModel()?.getLanguageId() || props.language) as Language
+const handlePickTheme = (value: Theme) => {
+  theme.value = value
+  emits('update:theme', value)
+}
 
 watch(() => props.originValue, value => {
   if (originModel?.getValue() != value) {
@@ -70,6 +131,16 @@ watch(() => wordWrap.value, value => editor?.updateOptions({
 }))
 watch(() => showDiff.value, value => editor?.updateOptions({hideUnchangedRegions: {enabled: value}}))
 watch(() => side.value, value => editor?.updateOptions({renderSideBySide: value}))
+watch(() => props.theme, value => {
+  theme.value = value
+})
+// 语言绑了 v-model 就要跟着 props 走，否则页面改了 props 编辑器无感
+watch(() => props.language, applyLanguage)
+// 主题作用于两侧：差异编辑器上改一次即可，改单个 side 的 theme 是不生效的
+watch(theme, value => {
+  editor?.updateOptions({ theme: value } as monaco.editor.IStandaloneDiffEditorConstructionOptions)
+  refreshStatusBars.forEach(refresh => refresh())
+})
 
 // 初始化编辑器
 onMounted(() => {
@@ -88,6 +159,7 @@ onMounted(() => {
       minimumLineCount: 1,
       contextLineCount: 1
     },
+    placeholder: '', // 空内容提示由 addEmptyHintWidget 自绘，Monaco 内置的纯文本 placeholder 会重叠
   })
 
   editor.setModel({
@@ -174,13 +246,29 @@ onMounted(() => {
   editor.getModifiedEditor().onDidChangeCursorPosition(() => updateCurrentDiffIndex(true))
   editor.getOriginalEditor().onDidChangeCursorPosition(() => updateCurrentDiffIndex(false))
 
-  // 光标行列位置
-  addCursorPositionWidget(editor.getOriginalEditor(), props.theme)
-  addCursorPositionWidget(editor.getModifiedEditor(), props.theme)
+  // 右下角状态条：行列、字数、语言、主题
+  const addStatusBar = (sideEditor: monaco.editor.IStandaloneCodeEditor) => {
+    refreshStatusBars.push(addCursorPositionWidget(sideEditor, {
+      languages: LANGUAGES,
+      getTheme: () => theme.value,
+      getLanguage: () => currentLanguage(sideEditor),
+      onPickLanguage: (lang) => {
+        handlePickLanguage(lang)
+        sideEditor.focus()
+      },
+      onPickTheme: handlePickTheme
+    }))
+  }
+  addStatusBar(editor.getOriginalEditor())
+  addStatusBar(editor.getModifiedEditor())
 
-  // 绑定键盘事件
-  bindKey(editor.getOriginalEditor(), editorRef.value)
-  bindKey(editor.getModifiedEditor(), editorRef.value)
+  // 空内容提示
+  addEmptyHintWidget(editor.getOriginalEditor(), buildHintLines(editor.getOriginalEditor()))
+  addEmptyHintWidget(editor.getModifiedEditor(), buildHintLines(editor.getModifiedEditor()))
+
+  // 记录当前聚焦的一侧，快捷键说明据此取该编辑器的键位
+  editor.getOriginalEditor().onDidFocusEditorText(() => (focusedSide.value = 'original'))
+  editor.getModifiedEditor().onDidFocusEditorText(() => (focusedSide.value = 'modified'))
 
   // 高度设置
   if (String(props.height) === 'auto') {
@@ -207,6 +295,10 @@ onMounted(() => {
 onBeforeUnmount(() => {
   disposeResponsiveMinimap?.()
   editor?.dispose()
+  // 两侧模型是自己 createModel 出来的，差异编辑器不会替我们回收
+  originModel?.dispose()
+  modifiedModel?.dispose()
+  refreshStatusBars = []
 })
 
 // 交换内容
@@ -308,11 +400,13 @@ const handleShowDiffHandler = () => {
                       size="small"
             />
           </a-tooltip>
-          <ShortcutHelp />
+          <ShortcutHelp ref="shortcutHelpRef" :get-editor="getFocusedEditor" />
         </a-space>
       </a-col>
     </a-row>
-    <div ref="editorRef" v-bind="$attrs" class="a-monaco-editor"/>
+    <div class="a-monaco-editor-area">
+      <div ref="editorRef" v-bind="$attrs" class="a-monaco-editor"/>
+    </div>
   </a-flex>
 </template>
 
