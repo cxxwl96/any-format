@@ -4,6 +4,7 @@ import { message } from 'ant-design-vue'
 import { useJSONUtil } from '@/views/json/JsonFormat'
 import jsonpath from 'jsonpath'
 import { MonacoEditor } from '@/components/monaco'
+import { usedLang } from '@/components/monaco/data'
 import { isArray } from '@/utils/is'
 import { Assert } from '@/utils/Assert'
 import { Icon } from '@/components/icon'
@@ -54,9 +55,6 @@ const handleOk = () => {
 
 <template>
   <a-badge :offset="[-10, 0]">
-    <template #count>
-      <span style="color: #f50; font-size: 10px; font-weight: bold">New</span>
-    </template>
     <a-popconfirm
       ok-text="确定"
       cancel-text="关闭"
@@ -96,7 +94,7 @@ const handleOk = () => {
     @ok="resultJsonUtil.formatValidate()"
     width="50%"
   >
-    <MonacoEditor language="json" v-model="result" @dblClick="resultJsonUtil.formatValidate" />
+    <MonacoEditor :language="usedLang('json')" v-model="result" @dblClick="resultJsonUtil.formatValidate" />
   </a-modal>
   <a-modal title="Help" v-model:open="showHelp" :footer="null" width="80vw">
     <a-table

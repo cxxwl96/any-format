@@ -18,8 +18,8 @@ defineProps({
 .bottom-button-group {
   padding: 5px 10px;
   border-radius: 6px;
-  border: 1px solid #d9d9d9;
-  background-color: rgba(255, 255, 255, 0.2);
+  border: 1px solid var(--af-border);
+  background-color: var(--af-glass-bg);
   backdrop-filter: blur(2px);
 }
 

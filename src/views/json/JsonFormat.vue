@@ -1,26 +1,27 @@
 <script setup lang="ts">
 import { JsonEditor } from '@/components/CodeEditor'
 import { ref, watch } from 'vue'
-import { SwapOutlined } from '@ant-design/icons-vue'
 import { useSessionCache } from '@/utils/CacheData'
-import { MonacoDiffEditor, MonacoEditor } from '@/components/monaco'
-import DataTransferButton from '@/views/DataTransfer/DataTransferButton.vue'
+import { MonacoEditor } from '@/components/monaco'
+import { usedLang } from '@/components/monaco/data'
+import DataTransferButton from '@/components/DataTransfer/DataTransferButton.vue'
 import AffixButtonGroup from '@/components/AffixButtonGroup.vue'
-import { StrUtil } from '@/utils/StrUtil'
 import { type ClearOption, useJSONUtil } from '@/views/json/JsonFormat'
 import { message } from 'ant-design-vue'
 import JsonPath from '@/views/json/JsonPath.vue'
 
 const sessionCache = useSessionCache('JsonFormat')
 
-type ViewType = 'MonacoEditor' | 'MonacoDiffEditor' | 'JsonEditor'
+type ViewType = 'MonacoEditor' | 'JsonEditor'
 type OperateType = 'origin' | 'modify'
 const data = ref<{
   view: ViewType;
+  mode: 'editor' | 'diff';
   originValue: string;
   modifyValue: string;
 }>(sessionCache.load() || {
   view: 'MonacoEditor',
+  mode: 'editor',
   originValue: '',
   modifyValue: ''
 })
@@ -86,46 +87,27 @@ watch(
 </script>
 
 <template>
-  <MonacoEditor v-if="data.view==='MonacoEditor'"
-                language="json"
+  <MonacoEditor v-if="data.view !== 'JsonEditor'"
+                v-model:mode="data.mode"
+                :language="usedLang('json')"
                 v-model="originValue"
+                v-model:modified-value="modifyValue"
                 @change="(value) => data.originValue = value"
+                @modifiedChange="(value) => data.modifyValue = value"
                 @dblClick="originUtil.formatValidate"
+                @modifiedDblClick="modifyUtil.formatValidate"
                 class="any-monaco-editor"
   >
     <template #title>
       <div class="tip-font">Tip：双击格式化</div>
     </template>
   </MonacoEditor>
-  <MonacoDiffEditor v-if="data.view==='MonacoDiffEditor'"
-                    v-model:origin-value="originValue"
-                    v-model:modified-value="modifyValue"
-                    @originChange="(value) => data.originValue = value"
-                    @modifiedChange="(value) => data.modifyValue = value"
-                    @originDblClick="originUtil.formatValidate"
-                    @modifiedDblClick="modifyUtil.formatValidate"
-                    language="json"
-                    style="max-height: calc(100vh - 160px)"
-  >
-    <template #title>
-      <div class="tip-font">Tip：双击格式化</div>
-    </template>
-  </MonacoDiffEditor>
-  <JsonEditor v-if="data.view==='JsonEditor'" v-model="originValue" mode="tree" />
+  <JsonEditor v-if="data.view === 'JsonEditor'" v-model="originValue" mode="tree" />
   <a-row>
-    <a-col :span="data.view==='MonacoDiffEditor' ? 12 : 24">
+    <a-col :span="data.mode === 'diff' ? 12 : 24">
       <AffixButtonGroup>
         <a-button type="primary" @click="originUtil.formatValidate()" size="small">格式化校验</a-button>
-        <a-dropdown-button @click="originUtil.compress" size="small" placement="topRight">
-          压缩
-          <template #overlay>
-            <a-menu>
-              <a-menu-item key="1" @click="originValue = StrUtil.compress(originValue)">
-                文本压缩
-              </a-menu-item>
-            </a-menu>
-          </template>
-        </a-dropdown-button>
+        <a-button @click="originUtil.compress" size="small">压缩</a-button>
         <a-dropdown-button @click="originUtil.deepDelEscape(true)" size="small" placement="topRight">
           深度去除转义
           <template #overlay>
@@ -161,18 +143,9 @@ watch(
         </DataTransferButton>
         <a-button @click="clearData.operateType='origin'" size="small">JSON清理</a-button>
         <json-path :data="originValue"/>
-        <a-button v-if="data.view === 'MonacoEditor' || data.view === 'MonacoDiffEditor'"
-                  @click="data.view = data.view === 'MonacoEditor' ? 'MonacoDiffEditor' : 'MonacoEditor';"
-                  type="primary"
-                  size="small">
-          <template #icon>
-            <SwapOutlined />
-          </template>
-          {{ data.view === 'MonacoEditor' ? '文本对比' : '返回' }}
-        </a-button>
-        <a-divider type="vertical" v-if="data.view === 'MonacoEditor' || data.view === 'JsonEditor'" />
-        <a-button v-if="data.view === 'MonacoEditor' || data.view === 'JsonEditor'"
-                  @click="data.view = data.view === 'MonacoEditor' ? 'JsonEditor' : 'MonacoEditor';"
+        <a-divider type="vertical" v-if="data.mode !== 'diff'" />
+        <a-button v-if="data.mode !== 'diff'"
+                  @click="data.view = data.view === 'JsonEditor' ? 'MonacoEditor' : 'JsonEditor';"
                   type="primary"
                   ghost
                   size="small">
@@ -180,19 +153,10 @@ watch(
         </a-button>
       </AffixButtonGroup>
     </a-col>
-    <a-col :span="data.view==='MonacoDiffEditor' ? 12 : 0" align="right">
+    <a-col :span="data.mode === 'diff' ? 12 : 0" align="right">
       <AffixButtonGroup>
         <a-button type="primary" @click="modifyUtil.formatValidate()" size="small">格式化校验</a-button>
-        <a-dropdown-button @click="modifyUtil.compress" size="small" placement="topRight">
-          压缩
-          <template #overlay>
-            <a-menu>
-              <a-menu-item key="1" @click="modifyValue = StrUtil.compress(modifyValue)">
-                文本压缩
-              </a-menu-item>
-            </a-menu>
-          </template>
-        </a-dropdown-button>
+        <a-button @click="modifyUtil.compress" size="small">压缩</a-button>
         <a-dropdown-button @click="modifyUtil.deepDelEscape(true)" size="small" placement="topRight">
           深度去除转义
           <template #overlay>
@@ -228,12 +192,6 @@ watch(
         </DataTransferButton>
         <a-button @click="clearData.operateType='modify'" size="small">JSON清理</a-button>
         <json-path :data="modifyValue"/>
-        <a-button type="primary" @click="data.view = 'MonacoEditor'" size="small">
-          <template #icon>
-            <SwapOutlined />
-          </template>
-          返回
-        </a-button>
       </AffixButtonGroup>
     </a-col>
   </a-row>

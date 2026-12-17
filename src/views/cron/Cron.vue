@@ -422,7 +422,7 @@ const execute = () => {
         <p style="text-align: center; margin: 0">{{title}}</p>
       </template>
       <template #bodyCell="{record, column}">
-        <a-input v-model:value="record[column.dataIndex as string]" :bordered="false" @change="tableChange" style="text-align: center; border-bottom: 1px solid #00000059; border-radius: 0"/>
+        <a-input v-model:value="record[column.dataIndex as string]" :bordered="false" @change="tableChange" style="text-align: center; border-bottom: 1px solid var(--af-border); border-radius: 0"/>
       </template>
     </a-table>
     <a-divider orientation="left" orientationMargin="0">表达式预览</a-divider>
@@ -471,15 +471,15 @@ const execute = () => {
 .cron-content {
   width: 100%;
   padding: 19px 16px;
-  background-color: #00000005;
+  background-color: var(--af-fill-weak);
   border-radius: 8px;
 }
 .ant-divider {
-  color: #808080;
+  color: var(--af-text-secondary);
   font-size: 14px;
 }
 :global(.ant-table:not(.ant-table-bordered) .ant-table-tbody >tr:last-child>td) {
   border-bottom: none !important;
-  background-color: #FAFAFA;
+  background-color: var(--af-fill-weak);
 }
 </style>

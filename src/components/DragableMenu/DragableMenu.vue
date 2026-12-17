@@ -28,6 +28,9 @@
       <ActionLink :label="isAffix ? '取消固定菜单' : '固定菜单'" @click="toggleAffix">
         <Icon icon="ant-design:pushpin-outlined" :class="[isAffix && 'pushpin-rotate']"/>
       </ActionLink>
+      <ActionLink label="设置" @click="showSetting = true">
+        <Icon icon="ant-design:setting-outlined" />
+      </ActionLink>
       <a v-if="isScrollbar" @mousedown="startRepeating(-1)" @mouseup="stopRepeating">
         <Icon icon="ant-design:caret-left-filled"/>
       </a>
@@ -50,6 +53,7 @@
       </a>
     </div>
   </div>
+  <SettingDialog v-model:open="showSetting" />
 </template>
 
 <script setup lang="ts">
@@ -58,6 +62,7 @@ import type { MenuItem } from './index.js'
 import { useSessionCache } from '@/utils/CacheData'
 import { Icon } from '@/components/icon'
 import ActionLink from '@/components/ActionLink.vue'
+import SettingDialog from '@/views/setting/SettingDialog.vue'
 
 const affixMenuCache = useSessionCache('affixMenu')
 
@@ -128,6 +133,8 @@ const loadAffix = () => {
 const isAffix = ref(loadAffix())
 // 菜单是否打开的状态
 const isMenuOpen = ref(isAffix.value)
+// 设置弹窗
+const showSetting = ref(false)
 
 // 切换是否固定菜单
 const toggleAffix = () => {
@@ -432,7 +439,7 @@ onBeforeUnmount(() => {
 $icon-size: 35px;
 $button-size: 25px;
 $ZIndex: 999;
-$menu-bg: #f4f4f4;
+$menu-bg: var(--af-surface);
 
 .draggable-icon {
   position: fixed;
@@ -483,7 +490,7 @@ $menu-bg: #f4f4f4;
 
     /* 滚动条轨道（背景区域） */
     &::-webkit-scrollbar-track {
-      background: #f0f0f0;
+      background: var(--af-scrollbar-track);
       border-radius: 3px; /* 轨道圆角 */
     }
 
@@ -521,15 +528,15 @@ $menu-bg: #f4f4f4;
     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
     text-decoration: none;
     white-space: nowrap;
-    color: #000;
+    color: var(--af-text);
 
     &:hover {
-      background-color: rgba(255, 255, 255, 0.1);
+      background-color: var(--af-surface-hover);
     }
 
     &.active {
-      background-color: #ffffff;
-      color: rgb(22, 119, 255);
+      background-color: var(--af-active-bg);
+      color: var(--af-active-text);
       box-shadow: 0 2px 4px rgba(0, 0, 0, 0.24);
     }
   }

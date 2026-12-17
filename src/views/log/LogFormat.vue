@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { SettingOutlined, SwapOutlined } from '@ant-design/icons-vue'
+import { SettingOutlined } from '@ant-design/icons-vue'
 import { type Ref, ref, toRaw, unref, watch } from 'vue'
 import useFormat from './Format'
 import LogFormatSetting from '@/views/log/LogFormatSetting.vue'
 import { useSessionCache } from '@/utils/CacheData'
-import { MonacoDiffEditor, MonacoEditor } from '@/components/monaco'
+import { MonacoEditor } from '@/components/monaco'
+import { usedLang } from '@/components/monaco/data'
 import AffixButtonGroup from '@/components/AffixButtonGroup.vue'
-import { StrUtil } from '@/utils/StrUtil'
 import { message } from 'ant-design-vue'
 
 const sessionCacheOrigin = useSessionCache('LogFormat_Origin')
@@ -44,46 +44,27 @@ function dblClickHandler(value: string, target: Ref<string>) {
 </script>
 
 <template>
-  <MonacoEditor v-if="!showDiff"
+  <MonacoEditor :mode="showDiff ? 'diff' : 'editor'"
+                @update:mode="(value) => (showDiff = value === 'diff')"
                 v-model="originValue"
+                v-model:modified-value="modifiedValue"
                 @dblClick="originDblClickHandler"
+                @modifiedDblClick="modifiedDblClickHandler"
                 @change="sessionCacheOrigin.cache"
-                language="kotlin"
+                @modifiedChange="sessionCacheModified.cache"
+                :language="usedLang('kotlin')"
                 class="any-monaco-editor"
   >
     <template #title>
       <div class="tip-font">Tip：双击格式化</div>
     </template>
   </MonacoEditor>
-  <MonacoDiffEditor v-else
-                    v-model:origin-value="originValue"
-                    v-model:modified-value="modifiedValue"
-                    @originChange="sessionCacheOrigin.cache"
-                    @modifiedChange="sessionCacheModified.cache"
-                    @originDblClick="originDblClickHandler"
-                    @modifiedDblClick="modifiedDblClickHandler"
-                    language="kotlin"
-                    class="any-monaco-editor"
-  >
-    <template #title>
-      <div class="tip-font">Tip：双击格式化</div>
-    </template>
-  </MonacoDiffEditor>
   <AffixButtonGroup>
     <a-button type="ghost" @click="showSetting=true" size="small">
       <template #icon>
         <SettingOutlined />
       </template>
       设置
-    </a-button>
-    <a-divider type="vertical" />
-    <a-button v-if="!showDiff" @click="originValue = StrUtil.compress(originValue, 'start')" size="small">文本压缩
-    </a-button>
-    <a-button type="primary" @click="showDiff=!showDiff" size="small">
-      <template #icon>
-        <SwapOutlined />
-      </template>
-      {{ showDiff ? '返回' : '文本对比' }}
     </a-button>
   </AffixButtonGroup>
   <LogFormatSetting ref="settingRef" v-model:show="showSetting" />

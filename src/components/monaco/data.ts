@@ -1,8 +1,8 @@
-import * as monaco from 'monaco-editor/esm/vs/editor/editor.api'
+import * as monaco from 'monaco-editor/editor/editor.api'
 import { handleReadDragFileEvent } from '@/utils/Event'
-import editorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker'
-import jsonWorker from 'monaco-editor/esm/vs/language/json/json.worker?worker'
-import tsWorker from 'monaco-editor/esm/vs/language/typescript/ts.worker?worker'
+import editorWorker from 'monaco-editor/editor/editor.worker?worker'
+import jsonWorker from 'monaco-editor/language/json/json.worker?worker'
+import tsWorker from 'monaco-editor/language/typescript/ts.worker?worker'
 import { registerBrowserSafeKeybindings } from './shortcuts'
 import './monaco.css'
 
@@ -16,93 +16,52 @@ export const THEMES: { value: Theme; label: string }[] = [
 ]
 export const themeLabel = (theme: Theme) => THEMES.find((item) => item.value === theme)?.label || theme
 export const isDarkTheme = (theme: Theme) => theme === 'vs-dark' || theme === 'hc-black'
-// languages.ts 注册了 Monaco 全部内置语言，这里按字母序列出，props.language 只允许这些值
-export const LANGUAGES = [
-  'abap',
-  'apex',
-  'azcli',
-  'bat',
-  'bicep',
-  'cameligo',
-  'clojure',
-  'coffee',
-  'cpp',
-  'csharp',
-  'csp',
-  'css',
-  'cypher',
-  'dart',
-  'dockerfile',
-  'ecl',
-  'elixir',
-  'flow9',
-  'freemarker2',
-  'fsharp',
-  'go',
-  'graphql',
-  'handlebars',
-  'hcl',
-  'html',
-  'ini',
-  'java',
-  'javascript',
-  'json',
-  'julia',
-  'kotlin',
-  'less',
-  'lexon',
-  'liquid',
-  'lua',
-  'm3',
-  'markdown',
-  'mdx',
-  'mips',
-  'msdax',
-  'mysql',
-  'objective-c',
-  'pascal',
-  'pascaligo',
-  'perl',
-  'pgsql',
-  'php',
-  'pla',
+// 全局深浅色设置映射到 Monaco 内置主题（高对比主题留给用户在状态条里手选）
+export const themeByDark = (dark: boolean): Theme => (dark ? 'vs-dark' : 'vs')
+// 语言清单不手抄：Monaco 0.53 起把 monaco-languages 并进了 VS Code 的语言定义，
+// coffee/protobuf/solidity/sophia 都改了 id，写死的快照只会在升级后静默退化成纯文本
+export type Language = string
+
+// 页面写死的语言 id 收在这份清单里：配合 usedLang() 把拼错挡在编译期（注册表清单仍由 Monaco 决定，不手抄）
+export const USED_LANGUAGES = [
   'plaintext',
-  'postiats',
-  'powerquery',
-  'powershell',
-  'protobuf',
-  'pug',
-  'python',
-  'qsharp',
-  'r',
-  'razor',
-  'redis',
-  'redshift',
-  'restructuredtext',
-  'ruby',
-  'rust',
-  'sb',
-  'scala',
-  'scheme',
-  'scss',
-  'shell',
-  'solidity',
-  'sophia',
-  'sparql',
-  'sql',
-  'st',
-  'swift',
-  'systemverilog',
-  'tcl',
-  'twig',
-  'typescript',
-  'typespec',
-  'vb',
-  'wgsl',
+  'json',
   'xml',
-  'yaml'
+  'yaml',
+  'kotlin',
+  'javascript',
+  'typescript'
 ] as const
-export type Language = typeof LANGUAGES[number]
+export type UsedLanguage = (typeof USED_LANGUAGES)[number]
+// 返回值仍是宽类型：菜单选出来的任意注册语言都能直接喂给 language 属性
+export const usedLang = <T extends UsedLanguage>(lang: T): Language => lang
+
+// 带点的 id 是同一语言的配置变体（freemarker2.tag-angle.interpolation-dollar 之类），不进选择菜单
+const LANGUAGE_VARIANT = /\./
+
+/** Monaco 注册了什么语言就列什么，新版本新增的语言不用手动补；keywords 挂上别名，搜 solidity 也能找到 sol */
+export const listLanguages = (): { value: Language; keywords: string }[] =>
+  monaco.languages
+    .getLanguages()
+    .filter((item) => !LANGUAGE_VARIANT.test(item.id))
+    .map((item) => ({ value: item.id, keywords: item.aliases?.join(' ') || '' }))
+    .sort((a, b) => a.value.localeCompare(b.value))
+
+/** 页面写死的 id 拼错时 Monaco 一声不吭，开发态在这里补一条能定位的告警 */
+export const warnUnknownLanguage = (lang: Language) => {
+  if (import.meta.env.DEV && lang && !listLanguages().some((item) => item.value === lang)) {
+    console.warn(`[monaco] 未注册的语言「${lang}」，编辑器会按纯文本渲染`)
+  }
+}
+
+// USED_LANGUAGES 是手抄的，语言 id 会随 Monaco 版本改名，导入时自检一次，别让清单悄悄失效
+if (import.meta.env.DEV) {
+  const drifted = USED_LANGUAGES.filter((lang) => !listLanguages().some((item) => item.value === lang))
+  if (drifted.length) {
+    console.warn(`[monaco] USED_LANGUAGES 中的「${drifted.join('、')}」当前未注册，需按新版语言 id 更正`)
+  }
+}
+
 export const defaultDiffOptions: monaco.editor.IStandaloneDiffEditorConstructionOptions = {
   theme: 'vs', // 主题，'vs','vs-dark','hc-black','hc-light'
   renderSideBySide: true, // 是否side模式
@@ -243,12 +202,14 @@ export const bindResponsiveMinimap = (
 
 // Monaco 无内置状态栏，用 overlay widget 在编辑区右下角做状态条：行列可点着跳，语言/主题可点着切
 export type StatusBarOptions = {
-  languages: readonly Language[]
   getTheme: () => Theme
   getLanguage: () => Language
   onPickLanguage: (lang: Language) => void
   onPickTheme: (theme: Theme) => void
 }
+
+// 输入法组词中的回车/ESC 是候选框的按键，这时提交或销毁输入框，未上屏的组词会跟着焦点漏进编辑器
+const isComposing = (e: KeyboardEvent) => e.isComposing || e.keyCode === 229
 
 export const addCursorPositionWidget = (codeEditor: monaco.editor.IStandaloneCodeEditor, options: StatusBarOptions) => {
   const node = document.createElement('div')
@@ -308,7 +269,8 @@ export const addCursorPositionWidget = (codeEditor: monaco.editor.IStandaloneCod
     const lineNumber = Math.min(Math.max(Number(matched[1]), 1), model.getLineCount())
     const column = Math.min(Math.max(Number(matched[2] || 1), 1), model.getLineMaxColumn(lineNumber))
     codeEditor.setPosition({ lineNumber, column })
-    codeEditor.revealLineInCenterIfOutsideViewport(lineNumber)
+    // 必须用 revealPosition：revealLine 只处理纵向，跳到长行后半段时光标仍在屏幕外
+    codeEditor.revealPositionInCenterIfOutsideViewport({ lineNumber, column })
     codeEditor.focus()
   }
 
@@ -335,6 +297,9 @@ export const addCursorPositionWidget = (codeEditor: monaco.editor.IStandaloneCod
     }
     input.addEventListener('keydown', (e) => {
       e.stopPropagation()
+      if (isComposing(e)) {
+        return
+      }
       if (e.key === 'Enter') {
         // 回车会把焦点还给编辑器，不挡默认动作的话换行会打进文档
         e.preventDefault()
@@ -345,7 +310,7 @@ export const addCursorPositionWidget = (codeEditor: monaco.editor.IStandaloneCod
     })
     input.addEventListener('blur', () => finish(true))
   })
-  langBtn.addEventListener('click', () => openLanguageMenu(langBtn, options.languages, options.getLanguage(), (lang) => {
+  langBtn.addEventListener('click', () => openLanguageMenu(langBtn, options.getLanguage(), (lang) => {
     options.onPickLanguage(lang)
     render()
   }))
@@ -448,13 +413,13 @@ export const addEmptyHintWidget = (codeEditor: monaco.editor.IStandaloneCodeEdit
 // Monaco 独立版没有 VS Code 的 ⌘K M 语言选择器，这里自绘一个下拉
 const openMenus = new WeakMap<HTMLElement, () => void>()
 
-type PickItem = { value: string; label?: string }
+type PickItem = { value: string; label?: string; keywords?: string }
 
 /**
  * 在锚点旁弹出单选菜单（候选多时带搜索），再次点击同一个锚点则收起
  *
  * @param anchor 触发菜单的元素
- * @param items 候选项，label 缺省用 value
+ * @param items 候选项，label 缺省用 value，keywords 只参与搜索不显示
  * @param current 当前值
  * @param onPick 选中回调
  * @param title 菜单种类，用于搜索框占位和无匹配文案
@@ -494,7 +459,7 @@ const openPickMenu = (anchor: HTMLElement, items: PickItem[], current: string, o
       close()
     })
     list.appendChild(el)
-    return { text: `${item.value} ${item.label || ''}`.toLowerCase(), el }
+    return { text: `${item.value} ${item.label || ''} ${item.keywords || ''}`.toLowerCase(), el }
   })
   const filter = () => {
     const keyword = search.value.trim().toLowerCase()
@@ -509,7 +474,7 @@ const openPickMenu = (anchor: HTMLElement, items: PickItem[], current: string, o
   search.addEventListener('input', filter)
   search.addEventListener('keydown', (e) => {
     e.stopPropagation()
-    if (e.key === 'Enter') {
+    if (e.key === 'Enter' && !isComposing(e)) {
       e.preventDefault()
       filter()[0]?.el.click()
     }
@@ -526,7 +491,7 @@ const openPickMenu = (anchor: HTMLElement, items: PickItem[], current: string, o
     }
   }
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key === 'Escape') {
+    if (e.key === 'Escape' && !isComposing(e)) {
       e.stopPropagation()
       close()
     }
@@ -568,8 +533,8 @@ const openPickMenu = (anchor: HTMLElement, items: PickItem[], current: string, o
   }
 }
 
-export const openLanguageMenu = (anchor: HTMLElement, languages: readonly Language[], current: Language, onPick: (lang: Language) => void) => {
-  openPickMenu(anchor, languages.map((value) => ({ value })), current, (value) => onPick(value as Language), '语言')
+export const openLanguageMenu = (anchor: HTMLElement, current: Language, onPick: (lang: Language) => void) => {
+  openPickMenu(anchor, listLanguages(), current, onPick, '语言')
 }
 
 export const openThemeMenu = (anchor: HTMLElement, current: Theme, onPick: (theme: Theme) => void) => {

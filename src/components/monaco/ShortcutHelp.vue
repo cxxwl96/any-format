@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import * as monaco from 'monaco-editor/esm/vs/editor/editor.api'
+import * as monaco from 'monaco-editor/editor/editor.api'
 import { computed, nextTick, ref, type PropType } from 'vue'
 import ActionLink from '@/components/ActionLink.vue'
 import { captureChord, collectShortcuts, filterShortcuts, type ShortcutGroup } from './shortcuts'
@@ -48,7 +48,7 @@ defineExpose({ open: handleOpen })
 <template>
   <a-tooltip title="快捷键">
     <ActionLink label="快捷键" @click="handleOpen">
-      <Icon icon="withicons-suite:command" />
+      <Icon icon="akar-icons:command" />
     </ActionLink>
   </a-tooltip>
   <a-modal
@@ -143,9 +143,9 @@ defineExpose({ open: handleOpen })
 
 .a-shortcut-keys kbd {
   padding: 1px 5px;
-  border: 1px solid #d9d9d9;
+  border: 1px solid var(--af-border);
   border-radius: 4px;
-  background-color: #fafafa;
+  background-color: var(--af-fill-weak);
   font-family: inherit;
   font-size: 12px;
   line-height: 18px;

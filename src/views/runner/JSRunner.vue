@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import './Context'
+import { useClipboard } from '@/utils/Clipboard'
 import { useSessionCache } from '@/utils/CacheData'
 import { MonacoEditor } from '@/components/monaco'
+import { usedLang } from '@/components/monaco/data'
 import { Icon } from '@/components/icon'
 import * as prettier from 'prettier/standalone'
 import * as parserBabel from 'prettier/parser-babel'
 import * as prettierPluginEstree from 'prettier/plugins/estree'
 // @ts-ignore
 import contextText from './Context.ts?raw'
-import { StrUtil } from '@/utils/StrUtil'
 import { message } from 'ant-design-vue'
 import ActionLink from '@/components/ActionLink.vue'
 
@@ -84,7 +85,7 @@ const handleFormat = async () => {
 
 <template>
   <a-space direction="vertical" :size="20" style="width: 100%">
-    <MonacoEditor v-model="script" @change="sessionCache.cache" language="javascript"
+    <MonacoEditor v-model="script" @change="sessionCache.cache" :language="usedLang('javascript')"
                   height="calc(100vh - 400px)">
       <template #title>
         <a-flex align="center" gap="middle">
@@ -92,7 +93,6 @@ const handleFormat = async () => {
             脚本：
             <a-flex gap="small" style="display: inline-flex">
               <ActionLink @click="handleFormat">格式化</ActionLink>
-              <ActionLink @click="script = StrUtil.compress(script)">压缩</ActionLink>
             </a-flex>
           </div>
           <a-button type="primary" @click="handleRunner" size="small">运行脚本</a-button>
@@ -107,7 +107,7 @@ const handleFormat = async () => {
     <div class="tip-font">运行结果：</div>
     <a-textarea v-model:value="result.data" :style="{color: result.success ? 'black' : 'red'}" readonly />
     <a-modal title="Help" v-model:open="pageData.help.open" :footer="null" width="80vw">
-      <MonacoEditor v-model="pageData.help.value" read-only :show-tool="false" theme="vs-dark" language="typescript" />
+      <MonacoEditor v-model="pageData.help.value" read-only :show-tool="false" :language="usedLang('typescript')" />
     </a-modal>
   </a-space>
 </template>

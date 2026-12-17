@@ -1,11 +1,11 @@
 <script setup lang="ts">
 
 import { type PropType, ref } from 'vue'
-import { DataTransfer, type Type, useDataTransfer } from '@/views/DataTransfer/DataTransfer'
+import { DataTransfer, type Type, useDataTransfer } from '@/components/DataTransfer/DataTransfer.ts'
 import { message, notification } from 'ant-design-vue'
 import { MonacoEditor } from '@/components/monaco'
-import type { Language } from '@/components/monaco/data'
-import { useClipboard } from '@/utils/Clipboard'
+import type { Language } from '@/components/monaco/data.ts'
+import { useClipboard } from '@/utils/Clipboard.ts'
 
 
 const props = defineProps({

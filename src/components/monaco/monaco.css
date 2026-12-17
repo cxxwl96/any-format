@@ -1,12 +1,40 @@
 /* Monaco 编辑器组件共享样式，由 data.ts 引入 */
 
 .a-monaco-editor {
-    border: 1px solid #dddddd;
+    border: 1px solid var(--af-border);
 }
 
 /* 编辑区定位容器：行列定位面板挂在这里 */
 .a-monaco-editor-area {
     position: relative;
+}
+
+/* 组件根节点：工具栏在上、编辑区在下。全屏挂在这一层，右上角按钮才不会跟着被甩出屏幕 */
+.a-monaco-editor-root {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.a-monaco-editor-root.is-fullscreen {
+    padding: 8px;
+    background-color: #fff;
+}
+
+.a-monaco-editor-root.is-fullscreen[data-theme="dark"] {
+    background-color: #1e1e1e;
+}
+
+/* 全屏时编辑区撑满剩余高度，盖掉 height 属性写死的行内样式 */
+.a-monaco-editor-root.is-fullscreen .a-monaco-editor-area {
+    flex: 1;
+    min-height: 0;
+}
+
+.a-monaco-editor-root.is-fullscreen .a-monaco-editor {
+    /* 页面常用的 max-height（.any-monaco-editor）在全屏下要放开 */
+    max-height: none !important;
+    height: 100% !important;
 }
 
 /* 右下角状态条：行列 / 字数 / 语言 / 主题 */
@@ -105,6 +133,9 @@
     color: rgb(22 119 255 / 0.5);
     cursor: pointer;
 }
+.a-monaco-editor-root[data-theme="dark"] .a-monaco-empty-hint-link {
+    color: rgb(22 119 255);
+}
 
 /* 语言选择菜单：挂在编辑器根节点，避免被提示条的 overflow 裁掉 */
 .a-monaco-hint-menu {
@@ -137,7 +168,7 @@
     border-color: #1677ff;
 }
 
-/* 内置语言 83 个，列表限高滚动 */
+/* 内置语言 80 多个，列表限高滚动 */
 .a-monaco-hint-menu-list {
     max-height: 240px;
     overflow-y: auto;

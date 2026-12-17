@@ -3,7 +3,6 @@ import { getEnv } from '@/data/env'
 
 const isDev = getEnv('DEV')
 
-// ['AnyFormat', 'JSON', 'XML', 'HTML', 'SQL', 'QRCode', 'Base64', 'Encode', 'Hex']
 const menus: MenuItem[] = [
   {
     label: 'LogFormat',
@@ -24,11 +23,6 @@ const menus: MenuItem[] = [
     label: 'Code',
     key: 'Code',
     component: () => import('@/views/code/Code.vue')
-  },
-  {
-    label: '转换',
-    key: 'DataTransfer',
-    component: () => import('@/views/DataTransfer/DataTransfer.vue'),
   },
   {
     label: '简/繁',
@@ -72,14 +66,12 @@ const menus: MenuItem[] = [
     label: 'IconPicker',
     key: 'IconPicker',
     component: () => import('@/views/demo/IconPickerDemo.vue'),
-    fullContent: false,
     hide: !isDev
   },
   {
     label: '来个Demo',
     key: 'Demo',
     component: () => import('@/views/demo/Demo.vue'),
-    fullContent: false,
     hide: !isDev
   }
 ];

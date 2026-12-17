@@ -1,10 +1,18 @@
-import * as monaco from 'monaco-editor/esm/vs/editor/editor.api'
+import * as monaco from 'monaco-editor/editor/editor.api'
 
 const isMac = /Mac|iPhone|iPad|iPod/i.test(navigator.userAgent)
 
 /** 列选择模式开关：Monaco 内置没有这个命令（VS Code 放在 workbench 层且没配默认键），由本项目补上 */
 const TOGGLE_COLUMN_SELECTION = 'editor.action.toggleColumnSelection'
 const TOGGLE_COLUMN_SELECTION_LABEL = '切换列选择模式'
+/** 工具栏开关的提示和 addEditorAction 里的键位同源，免得两处各写一遍写歪 */
+export const TOGGLE_COLUMN_SELECTION_HINT = isMac ? '⌃⌥C' : 'Ctrl+Alt+C'
+/** 自动换行开关：和列选择一样，只有 VS Code workbench 层有这个命令，Monaco 内置既无命令也无键位 */
+const TOGGLE_WORD_WRAP = 'editor.action.toggleWordWrap'
+const TOGGLE_WORD_WRAP_LABEL = '切换自动换行'
+export const TOGGLE_WORD_WRAP_HINT = isMac ? '⌃⌥W' : 'Ctrl+Alt+W'
+/** 差异编辑器里 wordWrap 被 wordWrapOverride1 盖住，命令改不动，只能通知组件自己翻两侧 */
+export const WORD_WRAP_TOGGLE_EVENT = 'a-monaco-toggle-word-wrap'
 
 /** 浏览器快捷键里代表 CtrlCmd 的令牌：Mac 上是 ⌘，其它平台上 Monaco 已解析为 ctrl */
 const CMD = 'cmd'
@@ -298,7 +306,9 @@ const COMMAND_LABEL: { [command: string]: string } = {
   'history.showNext': '输入历史：下一条',
   'history.showPrevious': '输入历史：上一条',
   toggleExplainMode: '切换说明模式',
-  'diffEditor.exitCompareMove': '退出移动对比'
+  'diffEditor.exitCompareMove': '退出移动对比',
+  // 本项目自己补的显示开关
+  [TOGGLE_WORD_WRAP]: TOGGLE_WORD_WRAP_LABEL
 }
 
 const PANEL_COMMANDS = new Set([
@@ -396,8 +406,8 @@ const CATEGORIES = [
 
 const CATEGORY_RULES: { [category: string]: RegExp } = {
   '光标移动': /^(cursor(?!.*Select)|scroll(Line|Page)(Up|Down)$)/,
-  '选择': /(toggleColumnSelection|Select$|^expandLineSelection|^editor\.action\.selectAll$|smartSelect|SelectionAnchor|^cancelSelection$)/,
-  '多光标与列选择': /(insertCursor|ColumnSelect|SelectionToNextFindMatch|selectHighlights|changeAll|linkedEditing|removeSecondaryCursors)/,
+  '选择': /(Select$|^expandLineSelection|^editor\.action\.selectAll$|smartSelect|SelectionAnchor|^cancelSelection$)/,
+  '多光标与列选择': /(toggleColumnSelection|insertCursor|ColumnSelect|SelectionToNextFindMatch|selectHighlights|changeAll|linkedEditing|removeSecondaryCursors)/,
   '编辑': /^(tab$|outdent$|lineBreakInsert|delete|editor\.action\.(indentLines|outdentLines|insertLine|joinLines|transposeLetters|deleteLines|copyLines|moveLines|commentLine|blockComment|addCommentLine|removeCommentLine|removeBrackets|trimTrailingWhitespace|inPlaceReplace))/,
   '撤销重做': /^(undo|redo|cursorUndo)$/,
   '查找与替换': /(find|Find|replace|Replace|PreserveCase)/,
@@ -407,7 +417,7 @@ const CATEGORY_RULES: { [category: string]: RegExp } = {
 }
 
 /** 固定排在所属分组第一行的命令 */
-const PINNED_COMMANDS = new Set([TOGGLE_COLUMN_SELECTION])
+const PINNED_COMMANDS = new Set([TOGGLE_COLUMN_SELECTION, TOGGLE_WORD_WRAP])
 const pinnedRank = (command: string): number => (PINNED_COMMANDS.has(command) ? 0 : 1)
 
 export type ShortcutRow = {
@@ -686,7 +696,7 @@ export const BROWSER_SAFE_KEYBINDINGS: monaco.editor.IKeybindingRule[] = [
 
 let browserSafeKeybindingsRegistered = false
 
-/** 注册补充键位（浏览器占用的替代键 + 列选择模式开关），多次调用只生效一次 */
+/** 注册补充键位（浏览器占用的替代键 + 列选择、自动换行开关），多次调用只生效一次 */
 export const registerBrowserSafeKeybindings = () => {
   if (browserSafeKeybindingsRegistered) {
     return
@@ -702,5 +712,15 @@ export const registerBrowserSafeKeybindings = () => {
     run: editor => editor.updateOptions({
       columnSelection: !editor.getOption(monaco.editor.EditorOption.columnSelection)
     })
+  })
+  monaco.editor.addEditorAction({
+    id: TOGGLE_WORD_WRAP,
+    label: TOGGLE_WORD_WRAP_LABEL,
+    precondition: 'editorTextFocus',
+    keybindings: [CTRL_ALT | monaco.KeyCode.KeyW],
+    // 只通知，真正改选项交给组件：差异编辑器里组件改的是一次作用两侧的 diffWordWrap
+    run: editor => {
+      editor.getContainerDomNode().dispatchEvent(new CustomEvent(WORD_WRAP_TOGGLE_EVENT, { bubbles: true }))
+    }
   })
 }

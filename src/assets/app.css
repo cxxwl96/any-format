@@ -1,3 +1,51 @@
+/* 自有样式的明暗令牌：ant 组件由 ConfigProvider 的算法换肤，管不到这些 */
+:root {
+    --af-bg: #fff;
+    --af-surface: #f4f4f4;
+    --af-surface-hover: rgba(0, 0, 0, 0.06);
+    --af-active-bg: #fff;
+    --af-active-text: #1677ff;
+    --af-toggle-on-bg: #c6e6ff;
+    --af-toggle-on-text: #0958d9;
+    --af-glass-bg: rgba(255, 255, 255, 0.2);
+    --af-text: rgba(0, 0, 0, 0.88);
+    --af-text-secondary: rgba(0, 0, 0, 0.45);
+    --af-primary: #1677ff;
+    --af-border: #d9d9d9;
+    --af-divider: rgba(5, 5, 5, 0.06);
+    --af-divider-strong: rgba(5, 5, 5, 0.3);
+    --af-fill-weak: #fafafa;
+    --af-scrollbar-track: #f0f0f0;
+    --af-title: #4a5568;
+    --af-title-edge: #cbd5e0;
+}
+
+:root[data-theme='dark'] {
+    --af-bg: #141414;
+    --af-surface: #2a2a2a;
+    --af-surface-hover: rgba(255, 255, 255, 0.1);
+    --af-active-bg: #1668dc;
+    --af-active-text: #fff;
+    --af-toggle-on-bg: rgba(64, 150, 255, 0.5);
+    --af-toggle-on-text: #69b1ff;
+    --af-glass-bg: rgba(20, 20, 20, 0.5);
+    --af-text: rgba(255, 255, 255, 0.85);
+    --af-text-secondary: rgba(255, 255, 255, 0.45);
+    --af-primary: #4096ff;
+    --af-border: #424242;
+    --af-divider: rgba(255, 255, 255, 0.12);
+    --af-divider-strong: rgba(255, 255, 255, 0.3);
+    --af-fill-weak: #1d1d1d;
+    --af-scrollbar-track: #1d1d1d;
+    --af-title: #a8b3c4;
+    --af-title-edge: #1a2130;
+}
+
+body {
+    background-color: var(--af-bg);
+    color: var(--af-text);
+}
+
 .content {
     font-size: 14px;
     font-family: sans-serif;
@@ -58,10 +106,10 @@
 
 /*3D立体字*/
 .text-3D {
-    color: #4a5568;
-    text-shadow: 1px 1px 0 #cbd5e0,
-    2px 2px 0 #cbd5e0,
-    3px 3px 0 #cbd5e0;
+    color: var(--af-title);
+    text-shadow: 1px 1px 0 var(--af-title-edge),
+    2px 2px 0 var(--af-title-edge),
+    3px 3px 0 var(--af-title-edge);
     transform: rotateX(20deg);
 }
 
@@ -97,12 +145,12 @@
     text-align: center;
     color: rgb(157 157 157 / 60%);
     font-size: 0.8rem;
-    border-top: 1px solid rgba(5, 5, 5, 0.06);
+    border-top: 1px solid var(--af-divider);
 }
 
 .tip-font {
     font-size: 14px;
-    color: #00000059;
+    color: var(--af-text-secondary);
 }
 
 .tip-font, .tip-font a {
@@ -113,7 +161,7 @@
 }
 
 .tip-font a {
-    color: #1677ff;
+    color: var(--af-primary);
     cursor: pointer;
 }
 

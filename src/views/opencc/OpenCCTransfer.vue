@@ -2,6 +2,7 @@
 import { Converter, type ConverterOptions } from 'opencc-js'
 import { ref } from 'vue'
 import {MonacoEditor} from "@/components/monaco";
+import { usedLang } from '@/components/monaco/data'
 
 type Locale = ConverterOptions['from']
 
@@ -56,7 +57,7 @@ const handleSwitchValue = () => {
 <template>
   <a-flex vertical gap="middle" class="content-center">
     <MonacoEditor
-        :language="'plaintext'"
+        :language="usedLang('plaintext')"
         v-model="data.fromValue"
         @change="handleChange"
         height="30vh"
@@ -94,7 +95,7 @@ const handleSwitchValue = () => {
       </template>
     </MonacoEditor>
     <MonacoEditor
-        :language="'plaintext'"
+        :language="usedLang('plaintext')"
         v-model="data.toValue"
         height="30vh"
         :show-tool="false"

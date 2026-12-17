@@ -6,6 +6,7 @@ import DragableMenu from '@/components/DragableMenu/DragableMenu.vue'
 import type { MenuItem } from '@/components/DragableMenu'
 import PackageJson from '../package.json'
 import { getEnv } from '@/data/env'
+import { antTheme } from '@/views/setting/appSetting'
 
 const activeMenu = ref<MenuItem>(menus[0])
 let activeComponent: Component
@@ -57,23 +58,25 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="header" v-if="!activeMenu.hideHeader">
-    <div class="glitch text-3D neon" style="text-align: right">
-      {{ activeMenu.label }}
+  <a-config-provider :theme="antTheme">
+    <div class="header" v-if="!activeMenu.hideHeader">
+      <div class="glitch text-3D neon" style="text-align: right">
+        {{ activeMenu.label }}
+      </div>
+      <div class="bottom-border-line" />
     </div>
-    <div class="bottom-border-line" />
-  </div>
-  <DragableMenu :menuItems="menus" :activeKey="activeMenu.key" />
-  <div :class="{ content: true, 'content-padding': !activeMenu.fullContent }">
-    <a-spin :spinning="spinning">
-      <component ref="componentRef" :is="activeComponent" />
-    </a-spin>
-  </div>
-  <div class="footer" v-if="!activeMenu.hideFooter">
-    <p>CopyRight &copy; 2023 - {{ new Date().getFullYear() }} By cxxwl96 All Rights Reserved. 黔ICP备2023015771号</p>
-    <p>PowerBy cxxwl96@sina.com</p>
-  </div>
-  <a-back-top />
+    <DragableMenu :menuItems="menus" :activeKey="activeMenu.key" />
+    <div :class="{ content: true, 'content-padding': !activeMenu.fullContent }">
+      <a-spin :spinning="spinning">
+        <component ref="componentRef" :is="activeComponent" />
+      </a-spin>
+    </div>
+    <div class="footer" v-if="!activeMenu.hideFooter">
+      <p>CopyRight &copy; 2023 - {{ new Date().getFullYear() }} By cxxwl96 All Rights Reserved. 黔ICP备2023015771号</p>
+      <p>PowerBy cxxwl96@sina.com</p>
+    </div>
+    <a-back-top />
+  </a-config-provider>
 </template>
 
 <style scoped></style>

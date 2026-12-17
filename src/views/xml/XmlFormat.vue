@@ -1,20 +1,19 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { useSessionCache } from '@/utils/CacheData'
-import { MonacoDiffEditor, MonacoEditor } from '@/components/monaco'
-import DataTransferButton from '@/views/DataTransfer/DataTransferButton.vue'
+import { MonacoEditor } from '@/components/monaco'
+import { usedLang } from '@/components/monaco/data'
+import DataTransferButton from '@/components/DataTransfer/DataTransferButton.vue'
 import AffixButtonGroup from "@/components/AffixButtonGroup.vue";
-import { StrUtil } from '@/utils/StrUtil'
 import { useXMLUtil } from '@/views/xml/XmlFormat'
-import { SwapOutlined } from '@ant-design/icons-vue'
 
 const sessionCache = useSessionCache('XmlFormat')
 const data = ref<{
-  view: 'MonacoEditor' | 'MonacoDiffEditor';
+  mode: 'editor' | 'diff';
   originValue: string;
   modifyValue: string;
 }>(sessionCache.load() || {
-  view: 'MonacoEditor',
+  mode: 'editor',
   originValue: '',
   modifyValue: ''
 })
@@ -34,45 +33,25 @@ watch(
 </script>
 
 <template>
-  <MonacoEditor v-if="data.view==='MonacoEditor'"
+  <MonacoEditor v-model:mode="data.mode"
+                :language="usedLang('xml')"
                 v-model="originValue"
+                v-model:modified-value="modifyValue"
                 @change="(value) => data.originValue = value"
+                @modifiedChange="(value) => data.modifyValue = value"
                 @dblClick="originUtil.format"
-                language="xml"
+                @modifiedDblClick="modifyUtil.format"
                 class="any-monaco-editor"
   >
     <template #title>
       <div class="tip-font">Tip：双击格式化</div>
     </template>
   </MonacoEditor>
-  <MonacoDiffEditor v-if="data.view==='MonacoDiffEditor'"
-                    v-model:origin-value="originValue"
-                    v-model:modified-value="modifyValue"
-                    @originChange="(value) => data.originValue = value"
-                    @modifiedChange="(value) => data.modifyValue = value"
-                    @originDblClick="originUtil.format"
-                    @modifiedDblClick="modifyUtil.format"
-                    language="xml"
-                    class="any-monaco-editor"
-  >
-    <template #title>
-      <div class="tip-font">Tip：双击格式化</div>
-    </template>
-  </MonacoDiffEditor>
   <a-row>
-    <a-col :span="data.view==='MonacoDiffEditor' ? 12 : 24">
+    <a-col :span="data.mode === 'diff' ? 12 : 24">
       <AffixButtonGroup>
         <a-button type="primary" @click="originUtil.format" size="small">格式化</a-button>
-        <a-dropdown-button @click="originUtil.compress" size="small" placement="topRight">
-          压缩
-          <template #overlay>
-            <a-menu>
-              <a-menu-item key="1" @click="originValue = StrUtil.compress(originValue)">
-                文本压缩
-              </a-menu-item>
-            </a-menu>
-          </template>
-        </a-dropdown-button>
+        <a-button @click="originUtil.compress" size="small">压缩</a-button>
         <a-dropdown-button @click="originUtil.sort(true)" size="small" placement="topRight">
           节点升序
           <template #overlay>
@@ -84,29 +63,12 @@ watch(
           </template>
         </a-dropdown-button>
         <DataTransferButton :value="originValue" :type="'XML'" :toTypes="['JSON', 'YAML']" />
-        <a-button @click="data.view = data.view === 'MonacoEditor' ? 'MonacoDiffEditor' : 'MonacoEditor';"
-                  type="primary"
-                  size="small">
-          <template #icon>
-            <SwapOutlined />
-          </template>
-          {{ data.view === 'MonacoEditor' ? '文本对比' : '返回' }}
-        </a-button>
       </AffixButtonGroup>
     </a-col>
-    <a-col :span="data.view==='MonacoDiffEditor' ? 12 : 0" align="right">
+    <a-col :span="data.mode === 'diff' ? 12 : 0" align="right">
       <AffixButtonGroup>
         <a-button type="primary" @click="modifyUtil.format" size="small">格式化</a-button>
-        <a-dropdown-button @click="modifyUtil.compress" size="small" placement="topRight">
-          压缩
-          <template #overlay>
-            <a-menu>
-              <a-menu-item key="1" @click="modifyValue = StrUtil.compress(modifyValue)">
-                文本压缩
-              </a-menu-item>
-            </a-menu>
-          </template>
-        </a-dropdown-button>
+        <a-button @click="modifyUtil.compress" size="small">压缩</a-button>
         <a-dropdown-button @click="modifyUtil.sort(true)" size="small" placement="topRight">
           节点升序
           <template #overlay>
@@ -118,12 +80,6 @@ watch(
           </template>
         </a-dropdown-button>
         <DataTransferButton :value="modifyValue" :type="'XML'" :toTypes="['JSON', 'YAML']" />
-        <a-button type="primary" @click="data.view = 'MonacoEditor'" size="small">
-          <template #icon>
-            <SwapOutlined />
-          </template>
-          返回
-        </a-button>
       </AffixButtonGroup>
     </a-col>
   </a-row>

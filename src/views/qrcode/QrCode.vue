@@ -6,6 +6,7 @@ import QrCode from 'qrcode-decoder/dist/index.esm.js'
 import { useClipboard } from '@/utils/Clipboard'
 import { handleReadDragFileEvent } from '@/utils/Event'
 import ActionLink from '@/components/ActionLink.vue'
+import { isDark } from '@/views/setting/appSetting'
 
 const qrCodeRef = ref()
 
@@ -133,13 +134,15 @@ const handleDragFile = (event: DragEvent) => {
           <a-image :width="200" :src="pageData.img" />
         </a-flex>
         <a-flex v-else vertical gap="middle" align="center">
+          <!-- 码色必须钉死：ant 的 color 默认取 token.colorText，暗色下会变白，和透明白底叠成一片雾 -->
           <a-qrcode ref="qrCodeRef" :value="pageData.data" :error-level="pageData.level" :size="200"
                     @click="downloadImage"
                     @keydown.enter.prevent="downloadImage"
                     role="button"
                     tabindex="0"
                     aria-label="下载二维码图片"
-                    bgColor="rgba(255, 255, 255, 0.8)" :icon="pageData.showIcon? 'favicon.png' : undefined"
+                    :bgColor="isDark ? '#ffffff' : 'rgba(255, 255, 255, 0.8)'" :color="isDark ? '#000000' : undefined"
+                    :icon="pageData.showIcon? 'favicon.png' : undefined"
                     style="cursor: pointer" />
           <a-tag color="green">点击图片即可下载</a-tag>
           <a-flex gap="middle" align="center">
@@ -158,6 +161,6 @@ const handleDragFile = (event: DragEvent) => {
 
 <style scoped>
 .tip-highlight {
-  color: #1677ff;
+  color: var(--af-primary);
 }
 </style>
