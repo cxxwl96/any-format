@@ -615,11 +615,11 @@ const handleSwitch = () => {
 
 <style scoped>
 .diff-exist {
-  color: #cf1322;
+  color: var(--af-danger);
 }
 
 .diff-none {
-  color: #389e0d;
+  color: var(--af-success);
 }
 
 /* 工具栏里的开关型按钮：用选中态表达开/关，不再用 Switch */

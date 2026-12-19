@@ -11,6 +11,8 @@
     --af-text: rgba(0, 0, 0, 0.88);
     --af-text-secondary: rgba(0, 0, 0, 0.45);
     --af-primary: #1677ff;
+    --af-danger: #cf1322;
+    --af-success: #389e0d;
     --af-border: #d9d9d9;
     --af-divider: rgba(5, 5, 5, 0.06);
     --af-divider-strong: rgba(5, 5, 5, 0.3);
@@ -32,6 +34,8 @@
     --af-text: rgba(255, 255, 255, 0.85);
     --af-text-secondary: rgba(255, 255, 255, 0.45);
     --af-primary: #4096ff;
+    --af-danger: #ff7875;
+    --af-success: #95de64;
     --af-border: #424242;
     --af-divider: rgba(255, 255, 255, 0.12);
     --af-divider-strong: rgba(255, 255, 255, 0.3);

@@ -15,12 +15,18 @@ defineProps({
 </template>
 
 <style scoped>
+/* 吸底时 antd 把行内width 撑成整行，右边大片透明区会吞掉编辑器右下角状态条的点击 */
+:deep(.ant-affix) {
+  pointer-events: none;
+}
+
 .bottom-button-group {
   padding: 5px 10px;
   border-radius: 6px;
   border: 1px solid var(--af-border);
   background-color: var(--af-glass-bg);
   backdrop-filter: blur(2px);
+  pointer-events: auto;
 }
 
 :global(.ant-dropdown .ant-dropdown-menu) {
