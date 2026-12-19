@@ -25,6 +25,11 @@ const menus: MenuItem[] = [
     component: () => import('@/views/code/Code.vue')
   },
   {
+    label: 'Comparator',
+    key: 'Comparator',
+    component: () => import('@/views/comparator/Comparator.vue')
+  },
+  {
     label: '简/繁',
     key: 'OpenCC',
     component: () => import('@/views/opencc/OpenCCTransfer.vue'),
