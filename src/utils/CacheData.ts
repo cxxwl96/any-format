@@ -1,13 +1,15 @@
 import type { Ref } from "vue"
+import { reactive, watch } from 'vue'
 import { message } from 'ant-design-vue'
+import type { Language, Mode } from '@/components/monaco/data'
 
 const Storage = {
   Local: localStorage,
   Session: sessionStorage,
 }
-type Mode = keyof typeof Storage
+type StorageMode = keyof typeof Storage
 
-const commonCache = (mode: Mode, key: string, subKey?: string) => {
+const commonCache = (mode: StorageMode, key: string, subKey?: string) => {
   const storage = Storage[mode]
   const read = () => {
     if (!subKey) {
@@ -80,4 +82,29 @@ export const useSessionCache = (subKey: string) => {
 
 export const useLocalCache = (subKey: string) => {
   return commonCache('Local', 'CacheData', subKey);
+}
+
+// 页面编辑器数据的统一缓存格式：视图模式、语言、三栏内容；左右栏内容仅 diff/merge 视图需要，页面私有字段用 & EditCacheData 追加
+export type EditCacheData = {
+  mode: Mode
+  language: Language
+  value: string
+  modifiedValue?: string
+  mergedValue?: string
+}
+
+/**
+ * 页面数据统一缓存入口：载入时用 defaults 兜底，任何字段变化自动回写 sessionStorage
+ *
+ * 泛型显式传入数据类型（EditCacheData & 页面私有字段），defaults 字面量才有正确的上下文类型，
+ * mode 不会被推导成字面量导致 v-model 写回报错
+ *
+ * @param page 缓存键，一个页面一个键
+ * @param defaults 字段默认值，页面私有字段也放这里
+ */
+export const useEditCache = <T extends EditCacheData & Record<string, any>>(page: string, defaults: T): T => {
+  const saved = useSessionCache(page).load()
+  const data = reactive({ ...defaults, ...saved }) as T
+  watch(data, (value) => useSessionCache(page).cache(value), { deep: true })
+  return data
 }

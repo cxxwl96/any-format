@@ -27,7 +27,8 @@ const menus: MenuItem[] = [
   {
     label: 'Comparator',
     key: 'Comparator',
-    component: () => import('@/views/comparator/Comparator.vue')
+    component: () => import('@/views/comparator/Comparator.vue'),
+    hide: !isDev
   },
   {
     label: '简/繁',

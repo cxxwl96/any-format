@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import * as monaco from 'monaco-editor/editor/editor.api'
 import './languages'
-import { computed, onBeforeUnmount, onMounted, type PropType, ref, watch } from 'vue'
+import { computed, h, onBeforeUnmount, onMounted, type PropType, ref, watch } from 'vue'
 import {
   addCursorPositionWidget,
   addEmptyHintWidget,
@@ -20,25 +20,42 @@ import {
   warnUnknownLanguage,
   type HintPart,
   type Language,
+  type Mode,
   type Theme
 } from '@/components/monaco/data'
 import { handleToggleFullScreen as requestToggleFullScreen } from '@/utils/FullScreen'
+import { bindDiffAccept } from '@/components/monaco/diffAccept'
+import {
+  bindMergeScrollSync,
+  createMergeController,
+  type MergeController,
+  type Stats
+} from '@/components/monaco/merge'
 import { useClipboard } from '@/utils/Clipboard'
 import { StrUtil } from '@/utils/StrUtil'
-import { Modal } from 'ant-design-vue'
+import { Modal, Tooltip } from 'ant-design-vue'
 import ActionLink from '@/components/ActionLink.vue'
 import ShortcutHelp from '@/components/monaco/ShortcutHelp.vue'
-import { TOGGLE_COLUMN_SELECTION_HINT, TOGGLE_WORD_WRAP_HINT, WORD_WRAP_TOGGLE_EVENT } from '@/components/monaco/shortcuts'
+import {
+  TOGGLE_COLUMN_SELECTION_HINT,
+  TOGGLE_WORD_WRAP_HINT,
+  WORD_WRAP_TOGGLE_EVENT
+} from '@/components/monaco/shortcuts'
 import { Icon } from '@/components/icon'
 import { isDark } from '@/views/setting/appSetting'
 
-type Mode = 'editor' | 'diff'
-// value 是单编辑器内容，也就是对比模式的左侧；modified 只在对比模式存在。
+// value 是单编辑器/合并视图左侧内容，modified 是对比右侧；result 只在合并模式存在（中栏合并结果）。
 // 两侧接线一模一样，统一按 pane 处理，切换模式只是换一次挂载
-type PaneKey = 'value' | 'modified'
-type Pane = { key: PaneKey; editor: monaco.editor.IStandaloneCodeEditor; model: monaco.editor.ITextModel }
+type PaneKey = 'value' | 'modified' | 'result'
+type Pane = {
+  key: PaneKey
+  editor: monaco.editor.IStandaloneCodeEditor
+  model: monaco.editor.ITextModel
+}
 // 组件能改的选项：单编辑器和对比两侧的公共项，加上会转发给两侧的对比项
-type PaneOptions = monaco.editor.IEditorOptions & monaco.editor.IGlobalEditorOptions & monaco.editor.IDiffEditorBaseOptions
+type PaneOptions = monaco.editor.IEditorOptions &
+  monaco.editor.IGlobalEditorOptions &
+  monaco.editor.IDiffEditorBaseOptions
 
 // 页面传的 class 只该落在编辑区上：根节点再吃一遍 max-height 会把标题行挤出盒子，
 // 后面的内容就会盖住编辑区底部，右下角状态条点不动
@@ -47,32 +64,45 @@ defineOptions({ inheritAttrs: false })
 const props = defineProps({
   modelValue: { type: String, required: false, default: '' },
   modifiedValue: { type: String, required: false, default: '' },
+  mergedValue: { type: String, required: false, default: '' },
   mode: { type: String as PropType<Mode>, required: false, default: 'editor' },
   language: { type: String, required: false, default: usedLang('plaintext') },
   // 不给默认值才能分辨“页面没指定”和“页面指定了浅色”：前者跟随全局主题，后者以页面为准
-  theme: { type: String as PropType<Theme>, required: false, default: undefined as Theme | undefined },
+  theme: {
+    type: String as PropType<Theme>,
+    required: false,
+    default: undefined as Theme | undefined
+  },
   readOnly: { type: Boolean, required: false, default: false },
   showTool: { type: Boolean, required: false, default: true },
+  // 顶部是否显示视图切换（编辑器/文本对比/文本合并）的分段选择器
+  switchable: { type: Boolean, required: false, default: true },
   wordWrap: { type: Boolean, required: false, default: false },
   minimap: { type: Boolean, required: false, default: true },
   lineNumbers: { type: Boolean, required: false, default: true },
   height: { type: String || 'auto', required: false, default: 'auto' },
   placeholder: { type: String, required: false },
   options: {
-    type: Object as PropType<monaco.editor.IStandaloneEditorConstructionOptions & monaco.editor.IStandaloneDiffEditorConstructionOptions>,
+    type: Object as PropType<
+      monaco.editor.IStandaloneEditorConstructionOptions &
+      monaco.editor.IStandaloneDiffEditorConstructionOptions
+    >,
     required: false
   }
 })
 const emits = defineEmits([
   'update:modelValue',
   'update:modifiedValue',
+  'update:mergedValue',
   'update:mode',
+  'update:language',
+  'update:theme',
   'change',
+  'mergedChange',
   'modifiedChange',
   'dblClick',
-  'modifiedDblClick',
-  'update:language',
-  'update:theme'
+  'mergedDblClick',
+  'modifiedDblClick'
 ])
 
 const rootRef = ref<HTMLElement>()
@@ -86,33 +116,67 @@ const wordWrap = ref(props.wordWrap)
 const columnSelection = ref(Boolean(defaultDiffOptions.columnSelection))
 const isFullscreen = ref(false)
 const showDiff = ref(false) // 是否只显示差异
-const sideBySide = ref(window.innerWidth >= 768) // 窄屏默认上下对比，避免两栏各占一半宽度
+const sideBySide = ref(window.innerWidth >= 768) // 窄屏默认统一对比，避免两栏各占一半宽度
 const diffCount = ref(0) // 差异个数
 const currentDiffIndex = ref(0) // 当前差异索引（从1开始）
 const focusedKey = ref<PaneKey>('value') // 快捷键说明和选项转发都按当前聚焦的一侧取
 const valueText = ref(props.modelValue)
 const modifiedText = ref(props.modifiedValue)
+const resultText = ref(props.mergedValue)
 
 let panes: Pane[] = []
 let diffHost: monaco.editor.IStandaloneDiffEditor | undefined
+let mergeHost: MergeController | undefined
+const mergeStats = ref<Stats>({ pending: 0, total: 0 })
+const currentBlockIndex = ref(0) // 当前差异块索引（从1开始）
 let lineChanges: monaco.editor.ILineChange[] = []
 // 两侧状态条都要跟着刷新：语言和主题是一次改两侧的
 let refreshStatusBars: (() => void)[] = []
 let disposeResponsiveMinimap: (() => void) | undefined
 let measureAutoHeight: (() => void) | undefined
+let unbindDiffAccept: (() => void) | undefined
+let unbindMergeScroll: (() => void) | undefined
 
 const isDiff = computed(() => mode.value === 'diff')
-const currentDiffLabel = computed(() => (diffCount.value > 0 ? `${currentDiffIndex.value}/${diffCount.value}` : '0/0'))
+const isMerge = computed(() => mode.value === 'merge')
+const withModeTip = (title: string, icon: string) => () =>
+  h(
+    Tooltip,
+    { title },
+    {
+      default: () =>
+        // 负 margin + 同值 padding 把 tooltip 热区从图标扩到整个 item（antd 默认 item padding 0 11px、高 28px），图标位置不变
+        h(
+          'span',
+          {
+            style:
+              'display: inline-flex; vertical-align: middle; margin: -6px -11px; padding: 6px 11px'
+          },
+          [h(Icon, { icon })]
+        )
+    }
+  )
+const modeOptions = [
+  { value: 'editor', label: withModeTip('编辑器', 'tabler:edit') },
+  { value: 'diff', label: withModeTip('文本对比', 'ix:compare') },
+  { value: 'merge', label: withModeTip('文本合并', 'uix-sharp:merge') }
+]
+const currentDiffLabel = computed(() =>
+  diffCount.value > 0 ? `${currentDiffIndex.value}/${diffCount.value}` : '0/0'
+)
+const currentBlockLabel = computed(() =>
+  mergeStats.value.total > 0 ? `${currentBlockIndex.value}/${mergeStats.value.total}` : '0/0'
+)
 const hasContent = computed(() => !!(valueText.value || modifiedText.value))
 const paneOf = (key: PaneKey) => panes.find((pane) => pane.key === key)
 const editors = () => panes.map((pane) => pane.editor)
 const getFocusedEditor = () => paneOf(focusedKey.value)?.editor
-// 选项一次改两侧：差异编辑器会把选项转发给内部两个编辑器
+// 选项一次改两侧：差异编辑器会把选项转发给内部两个编辑器；合并模式三个编辑器都改
 const applyOptions = (options: PaneOptions) => {
   if (diffHost) {
     diffHost.updateOptions(options)
   } else {
-    paneOf('value')?.editor.updateOptions(options)
+    panes.forEach((pane) => pane.editor.updateOptions(options))
   }
 }
 // 键位动作只把通知发到这里：翻 ref 才能同时带动工具栏开关和 updateOptions
@@ -123,18 +187,24 @@ const emitContent = (key: PaneKey, value: string) => {
     valueText.value = value
     emits('update:modelValue', value)
     emits('change', value)
-  } else {
+  } else if (key === 'modified') {
     modifiedText.value = value
     emits('update:modifiedValue', value)
     emits('modifiedChange', value)
+  } else {
+    resultText.value = value
+    emits('update:mergedValue', value)
+    emits('mergedChange', value)
   }
 }
 // 单编辑器模式下没有右侧，先记账，切到对比再建模型
 const setContent = (key: PaneKey, value: string) => {
   if (key === 'value') {
     valueText.value = value
-  } else {
+  } else if (key === 'modified') {
     modifiedText.value = value
+  } else {
+    resultText.value = value
   }
   const pane = paneOf(key)
   if (pane && pane.model.getValue() !== value) {
@@ -142,21 +212,38 @@ const setContent = (key: PaneKey, value: string) => {
   }
 }
 
-watch(() => props.modelValue, (value) => {
-  if (value !== valueText.value) {
-    setContent('value', value)
+watch(
+  () => props.modelValue,
+  (value) => {
+    if (value !== valueText.value) {
+      setContent('value', value)
+    }
   }
-})
-watch(() => props.modifiedValue, (value) => {
-  if (value !== modifiedText.value) {
-    setContent('modified', value)
+)
+watch(
+  () => props.modifiedValue,
+  (value) => {
+    if (value !== modifiedText.value) {
+      setContent('modified', value)
+    }
   }
-})
+)
+watch(
+  () => props.mergedValue,
+  (value) => {
+    if (value !== resultText.value) {
+      setContent('result', value)
+    }
+  }
+)
 watch([() => props.theme, isDark], ([propTheme, dark]) => {
   theme.value = propTheme ?? themeByDark(dark)
 })
 // 语言绑了 v-model 就要跟着 props 走，否则页面改了 props 编辑器无感
-watch(() => props.language, (value) => applyLanguage(value))
+watch(
+  () => props.language,
+  (value) => applyLanguage(value)
+)
 watch(wordWrap, (value) => {
   applyOptions({ wordWrap: value ? 'on' : 'off', diffWordWrap: value ? 'on' : 'off' })
 })
@@ -173,7 +260,9 @@ watch(theme, (value) => {
 // 不会绘制），最终停在开启态。
 function applyShowDiff() {
   const write = (enabled: boolean) => {
-    diffHost?.updateOptions({ hideUnchangedRegions: { ...defaultDiffOptions.hideUnchangedRegions, enabled } })
+    diffHost?.updateOptions({
+      hideUnchangedRegions: { ...defaultDiffOptions.hideUnchangedRegions, enabled }
+    })
   }
   if (!showDiff.value) {
     write(false)
@@ -184,6 +273,9 @@ function applyShowDiff() {
   write(true)
 }
 watch(showDiff, applyShowDiff)
+watch(showDiff, (value) => {
+  mergeHost?.setHideUnchanged(value)
+})
 watch(sideBySide, (value) => {
   diffHost?.updateOptions({ renderSideBySide: value })
 })
@@ -220,13 +312,23 @@ function buildHintLines(key: PaneKey): HintPart[][] {
     return []
   }
   const shortcuts: HintPart[] = props.showTool
-    ? [{ text: '查看' }, { text: '快捷键', action: () => openShortcutHelp(key) }, { text: '、选择' }]
+    ? [
+      { text: '查看' },
+      { text: '快捷键', action: () => openShortcutHelp(key) },
+      { text: '、选择' }
+    ]
     : [{ text: '选择' }]
   return [
-    linkifyHint(props.placeholder || defaultDiffOptions.placeholder || '', '粘贴文本', () => handlePaste(key)),
+    linkifyHint(props.placeholder || defaultDiffOptions.placeholder || '', '粘贴文本', () =>
+      handlePaste(key)
+    ),
     [
       ...shortcuts,
-      { text: '语言', action: (el: HTMLElement) => openLanguageMenu(el, currentLanguage(key), (lang) => handlePickLanguage(key, lang)) },
+      {
+        text: '语言',
+        action: (el: HTMLElement) =>
+          openLanguageMenu(el, currentLanguage(key), (lang) => handlePickLanguage(key, lang))
+      },
       { text: '、切换' },
       { text: '主题', action: (el: HTMLElement) => openThemeMenu(el, theme.value, handlePickTheme) }
     ]
@@ -248,9 +350,11 @@ function updateCurrentDiffIndex(key: PaneKey) {
     return
   }
   const line = position.lineNumber
-  const startOf = (change: monaco.editor.ILineChange) => (key === 'modified' ? change.modifiedStartLineNumber : change.originalStartLineNumber)
+  const startOf = (change: monaco.editor.ILineChange) =>
+    key === 'modified' ? change.modifiedStartLineNumber : change.originalStartLineNumber
   const endOf = (change: monaco.editor.ILineChange) =>
-    (key === 'modified' ? change.modifiedEndLineNumber : change.originalEndLineNumber) || startOf(change)
+    (key === 'modified' ? change.modifiedEndLineNumber : change.originalEndLineNumber) ||
+    startOf(change)
   if (line < startOf(lineChanges[0])) {
     currentDiffIndex.value = 1
     return
@@ -274,6 +378,15 @@ function updateCurrentDiffIndex(key: PaneKey) {
   }
 }
 
+// 合并视图的差异块导航：只看中栏光标（块的行窗口都是中栏坐标）
+function updateCurrentBlockIndex() {
+  const position = paneOf('result')?.editor.getPosition()
+  if (!position) {
+    return
+  }
+  currentBlockIndex.value = mergeHost?.getBlockIndexAtLine(position.lineNumber) ?? 0
+}
+
 // 每个内容区都要挂的接线：内容/双击事件、列选回显、焦点、拖拽、状态条、空内容提示
 function mountPane(pane: Pane) {
   panes.push(pane)
@@ -281,7 +394,9 @@ function mountPane(pane: Pane) {
   model.onDidChangeContent(() => emitContent(key, model.getValue()))
   editor.onMouseDown((e) => {
     if (e.event.detail === 2) {
-      emits(key === 'value' ? 'dblClick' : 'modifiedDblClick', model.getValue())
+      const event =
+        key === 'value' ? 'dblClick' : key === 'result' ? 'mergedDblClick' : 'modifiedDblClick'
+      emits(event, model.getValue())
     }
   })
   // 快捷键只作用于当前聚焦的一侧，开关回显后会把两侧拉回同一种模式
@@ -314,7 +429,10 @@ function applyHeight() {
   }
   if (String(props.height) === 'auto') {
     const measure = () => {
-      const height = Math.max(defaultHeight, ...editors().map((editor) => editor.getContentHeight()))
+      const height = Math.max(
+        defaultHeight,
+        ...editors().map((editor) => editor.getContentHeight())
+      )
       el.style.height = `${height}px`
     }
     editors().forEach((editor) => editor.onDidContentSizeChange(measure))
@@ -326,7 +444,11 @@ function applyHeight() {
   }
   el.style.height = props.height
   // 窄容器隐藏小地图，避免遮挡光标位置浮层
-  disposeResponsiveMinimap = bindResponsiveMinimap({ updateOptions: applyOptions }, el, props.minimap)
+  disposeResponsiveMinimap = bindResponsiveMinimap(
+    { updateOptions: applyOptions },
+    el,
+    props.minimap
+  )
 }
 
 function mount() {
@@ -350,6 +472,7 @@ function mount() {
   }
   diffCount.value = 0
   currentDiffIndex.value = 0
+  currentBlockIndex.value = 0
   lineChanges = []
   if (isDiff.value) {
     diffHost = monaco.editor.createDiffEditor(el, {
@@ -364,6 +487,8 @@ function mount() {
     diffHost.setModel({ original, modified })
     mountPane({ key: 'value', editor: diffHost.getOriginalEditor(), model: original })
     mountPane({ key: 'modified', editor: diffHost.getModifiedEditor(), model: modified })
+    // 差异块上的“接受右侧”按钮靠 uri 找回这两个实例，模型建好才能登记
+    unbindDiffAccept = bindDiffAccept(diffHost)
     // 差异编辑器只认 originalEditable，右侧的只读要在两侧编辑器上单独设
     if (props.readOnly) {
       editors().forEach((editor) => editor.updateOptions({ readOnly: true }))
@@ -378,7 +503,57 @@ function mount() {
       }
     })
     // 光标位置变化决定当前是第几处差异
-    panes.forEach((pane) => pane.editor.onDidChangeCursorPosition(() => updateCurrentDiffIndex(pane.key)))
+    panes.forEach((pane) =>
+      pane.editor.onDidChangeCursorPosition(() => updateCurrentDiffIndex(pane.key))
+    )
+  } else if (isMerge.value) {
+    // 三栏合并：Monaco 独立版没有合并编辑器，布局自己拼；三栏都可编辑
+    const wrap = document.createElement('div')
+    wrap.className = 'merge-panes'
+    el.appendChild(wrap)
+    const paneEl = () => {
+      const pane = document.createElement('div')
+      pane.className = 'merge-pane'
+      wrap.appendChild(pane)
+      return pane
+    }
+    const leftModel = monaco.editor.createModel(valueText.value, props.language)
+    const rightModel = monaco.editor.createModel(modifiedText.value, props.language)
+    // 中栏用缓存的历史结果初始化，控制器首算时据此恢复已解决的差异块；为空时走正常重算
+    const resultModel = monaco.editor.createModel(resultText.value || '', props.language)
+    const leftEditor = monaco.editor.create(paneEl(), { ...baseOptions })
+    const centerEditor = monaco.editor.create(paneEl(), { ...baseOptions })
+    const rightEditor = monaco.editor.create(paneEl(), { ...baseOptions })
+    leftEditor.setModel(leftModel)
+    centerEditor.setModel(resultModel)
+    rightEditor.setModel(rightModel)
+    unbindMergeScroll = bindMergeScrollSync([leftEditor, centerEditor, rightEditor])
+    // 控制器构造时会立刻重算差异并填中栏，之后 mountPane 的内容监听才能接住结果回传
+    mergeHost = createMergeController(
+      leftEditor,
+      centerEditor,
+      rightEditor,
+      leftModel,
+      resultModel,
+      rightModel
+    )
+    mergeStats.value = mergeHost.getStats()
+    mergeHost.onDidChange(() => {
+      if (mergeHost) {
+        mergeStats.value = mergeHost.getStats()
+        updateCurrentBlockIndex()
+      }
+    })
+    // 与 diff 视图共用「只显示差异行」开关，进视图时按当前开关收起未变更行
+    mergeHost.setHideUnchanged(showDiff.value)
+    mountPane({ key: 'value', editor: leftEditor, model: leftModel })
+    mountPane({ key: 'result', editor: centerEditor, model: resultModel })
+    mountPane({ key: 'modified', editor: rightEditor, model: rightModel })
+    // 当前块序号跟随中栏光标
+    paneOf('result')?.editor.onDidChangeCursorPosition(() => updateCurrentBlockIndex())
+    updateCurrentBlockIndex()
+    // 控制器在 mountPane 注册内容监听前就填好了中栏，这里把结果手动对齐并回传给页面
+    emitContent('result', resultModel.getValue())
   } else {
     const editor = monaco.editor.create(el, {
       ...baseOptions,
@@ -396,11 +571,19 @@ function mount() {
 }
 
 function unmount() {
+  unbindDiffAccept?.()
+  unbindDiffAccept = undefined
   disposeResponsiveMinimap?.()
   disposeResponsiveMinimap = undefined
   measureAutoHeight = undefined
   refreshStatusBars = []
   const models = panes.map((pane) => pane.model)
+  // 合并视图的三个编辑器是自己建的，走下面的 panes 分支；控制器和拼出来的三栏容器要单独收
+  unbindMergeScroll?.()
+  unbindMergeScroll = undefined
+  mergeHost?.dispose()
+  mergeHost = undefined
+  editorRef.value?.querySelector('.merge-panes')?.remove()
   if (diffHost) {
     // 两侧编辑器归差异编辑器管，它自己会销毁
     diffHost.dispose()
@@ -472,6 +655,13 @@ const handleCopy = () => {
     useClipboard().copyText(value)
   }
 }
+// 复制合并结果：中栏编辑过以后以中栏实际内容为准
+const handleCopyResult = () => {
+  const value = paneOf('result')?.model.getValue() || resultText.value
+  if (value) {
+    useClipboard().copyText(value)
+  }
+}
 // 文本压缩：逐行去掉首尾空白后拼成一行
 const handleCompress = (key: PaneKey = 'value') => {
   const pane = paneOf(key)
@@ -491,7 +681,11 @@ const handleClearText = () => {
     return
   }
   Modal.confirm({
-    title: isDiff.value ? '确定清空两侧内容？' : '确定清空编辑器内容？',
+    title: isMerge.value
+      ? '确定清空三栏内容？'
+      : isDiff.value
+        ? '确定清空两侧内容？'
+        : '确定清空编辑器内容？',
     content: '清空后可用 Ctrl/Cmd + Z 撤销',
     okText: '清空',
     cancelText: '取消',
@@ -509,106 +703,231 @@ const handleSwitch = () => {
   replaceAllText(original.editor, modified.model.getValue())
   replaceAllText(modified.editor, value)
 }
+// 置顶/置底：滚当前聚焦的编辑器，没聚焦过就滚第一栏。
+// Monaco 的 setScrollTop 本身没有动画，这里用 rAF 缓动做过渡；同编辑器连点时旧动画按代数失效，最新一次生效
+const scrollGenerations = new WeakMap<monaco.editor.IStandaloneCodeEditor, number>()
+const handleScrollEdge = (edge: 'top' | 'bottom') => {
+  const editor = getFocusedEditor() ?? panes[0]?.editor
+  if (!editor) {
+    return
+  }
+  const from = editor.getScrollTop()
+  const to = edge === 'top' ? 0 : editor.getContentHeight()
+  if (from === to) {
+    return
+  }
+  const generation = (scrollGenerations.get(editor) ?? 0) + 1
+  scrollGenerations.set(editor, generation)
+  const start = performance.now()
+  const duration = 200
+  const step = (now: number) => {
+    if (scrollGenerations.get(editor) !== generation) {
+      return
+    }
+    const p = Math.min((now - start) / duration, 1)
+    editor.setScrollTop(Math.round(from + (to - from) * (1 - Math.pow(1 - p, 3))))
+    if (p < 1) {
+      requestAnimationFrame(step)
+    }
+  }
+  requestAnimationFrame(step)
+}
 </script>
 
 <template>
-  <div ref="rootRef"
-       class="a-monaco-editor-root"
-       :class="{ 'is-fullscreen': isFullscreen }"
-       :data-theme="isDarkTheme(theme) ? 'dark' : 'light'"
+  <div
+    ref="rootRef"
+    class="a-monaco-editor-root"
+    :class="{ 'is-fullscreen': isFullscreen }"
+    :data-theme="isDarkTheme(theme) ? 'dark' : 'light'"
   >
-    <a-row align="middle">
-      <a-col>
-        <slot name="title" />
-      </a-col>
-      <a-col v-if="showTool" flex="auto" align="right">
-        <a-space>
-          <!-- editor 按钮：只作用于单编辑器的内容 -->
-          <template v-if="!isDiff">
-            <a-tooltip title="粘贴">
-              <ActionLink v-if="!readOnly" label="粘贴" @click="handlePaste('value')">
-                <icon icon="tabler:clipboard" />
+    <a-flex gap="middle" align="center" justify="space-between">
+      <a-space v-if="showTool">
+        <!-- 公共按钮：两种模式通用 -->
+        <a-segmented
+          v-if="switchable"
+          :value="mode"
+          :options="modeOptions"
+          @change="(value) => setMode(value as Mode)"
+        />
+        <a-tooltip :title="`自动换行（${TOGGLE_WORD_WRAP_HINT}）`">
+          <ActionLink label="自动换行" :aria-pressed="wordWrap" @click="wordWrap = !wordWrap">
+            <icon icon="mdi:wrap" />
+          </ActionLink>
+        </a-tooltip>
+        <a-tooltip :title="`列选择模式（${TOGGLE_COLUMN_SELECTION_HINT}）`">
+          <ActionLink
+            label="列选择模式"
+            :aria-pressed="columnSelection"
+            @click="columnSelection = !columnSelection"
+          >
+            <icon icon="uix:column-select" />
+          </ActionLink>
+        </a-tooltip>
+        <a-tooltip
+          v-if="!readOnly"
+          :title="isMerge ? '清空三栏内容' : isDiff ? '清空两侧内容' : '清除编辑器内容'"
+        >
+          <ActionLink :label="isMerge || isDiff ? '清空' : '清除'" @click="handleClearText()">
+            <icon icon="lucide:trash" />
+          </ActionLink>
+        </a-tooltip>
+        <a-tooltip :title="isFullscreen ? '退出全屏' : '全屏'">
+          <ActionLink
+            :label="isFullscreen ? '退出全屏' : '全屏'"
+            :aria-pressed="isFullscreen"
+            @click="handleToggleFullScreen()"
+          >
+            <icon icon="bx:expand" />
+          </ActionLink>
+        </a-tooltip>
+        <ShortcutHelp ref="shortcutHelpRef" :get-editor="getFocusedEditor" />
+        <a-divider
+          type="vertical"
+          :style="{
+            borderInlineStart: isDark
+              ? '1px solid rgba(255, 255, 255, 0.3)'
+              : '1px solid rgba(5, 5, 5, 0.3)'
+          }"
+        />
+        <!-- editor 按钮：只作用于单编辑器的内容 -->
+        <template v-if="mode === 'editor'">
+          <a-tooltip title="粘贴">
+            <ActionLink v-if="!readOnly" label="粘贴" @click="handlePaste('value')">
+              <icon icon="tabler:clipboard" />
+            </ActionLink>
+          </a-tooltip>
+          <a-tooltip title="复制">
+            <ActionLink label="复制" @click="handleCopy()">
+              <icon icon="tabler:copy" />
+            </ActionLink>
+          </a-tooltip>
+          <a-tooltip title="文本压缩">
+            <ActionLink v-if="!readOnly" label="文本压缩" @click="handleCompress()">
+              <icon icon="material-symbols:compress" />
+            </ActionLink>
+          </a-tooltip>
+        </template>
+        <!-- diffEditor 按钮：两侧对照才需要的导航与操作 -->
+        <template v-else-if="isDiff">
+          <a-space v-if="diffCount > 0 || hasContent" :size="2">
+            <a-tooltip title="上一处差异">
+              <ActionLink label="上一处差异" @click="diffHost?.goToDiff('previous')">
+                <icon icon="material-symbols:chevron-left" />
               </ActionLink>
             </a-tooltip>
-            <a-tooltip title="复制">
-              <ActionLink label="复制" @click="handleCopy()">
-                <icon icon="tabler:copy" />
-              </ActionLink>
-            </a-tooltip>
-            <a-tooltip title="文本压缩">
-              <ActionLink v-if="!readOnly" label="文本压缩" @click="handleCompress()">
-                <icon icon="material-symbols:compress" />
-              </ActionLink>
-            </a-tooltip>
-          </template>
-          <!-- diffEditor 按钮：两侧对照才需要的导航与操作 -->
-          <template v-else>
-            <a-space v-if="diffCount > 0 || hasContent">
-              <a-tooltip title="上一处差异">
-                <ActionLink label="上一处差异" @click="diffHost?.goToDiff('previous')">
-                  <icon icon="material-symbols:chevron-left" />
-                </ActionLink>
-              </a-tooltip>
+            <a-tooltip title="差异个数">
               <span class="un-select" :class="diffCount > 0 ? 'diff-exist' : 'diff-none'">
                 <icon icon="struq:warning" v-if="diffCount > 0" />
                 <icon icon="struq:check" v-else />
                 {{ currentDiffLabel }}
               </span>
+            </a-tooltip>
+            <a-tooltip title="下一处差异">
+              <ActionLink label="下一处差异" @click="diffHost?.goToDiff('next')">
+                <icon icon="material-symbols:chevron-right" />
+              </ActionLink>
+            </a-tooltip>
+          </a-space>
+          <a-tooltip :title="showDiff ? '显示全部行' : '显示差异行'">
+            <ActionLink label="只显示差异行" :aria-pressed="showDiff" @click="showDiff = !showDiff">
+              <icon icon="material-symbols:collapse-all" />
+            </ActionLink>
+          </a-tooltip>
+          <a-tooltip :title="sideBySide ? '统一视图' : '并排视图'">
+            <ActionLink
+              label="并排视图"
+              :aria-pressed="sideBySide"
+              @click="sideBySide = !sideBySide"
+            >
+              <icon icon="rivet-icons:sidebyside" />
+            </ActionLink>
+          </a-tooltip>
+          <a-tooltip title="交换内容">
+            <ActionLink label="交换内容" @click="handleSwitch()">
+              <icon icon="tabler:replace" />
+            </ActionLink>
+          </a-tooltip>
+        </template>
+        <!-- merge 按钮：差异块导航与未决计数，批量决策，逐块决策按钮在行内悬停区 -->
+        <template v-else>
+          <template v-if="mergeStats.total > 0 || hasContent">
+            <a-space :size="2">
+              <a-tooltip title="上一处差异">
+                <ActionLink label="上一处差异" @click="mergeHost?.goToBlock('previous')">
+                  <icon icon="material-symbols:chevron-left" />
+                </ActionLink>
+              </a-tooltip>
+              <a-tooltip title="差异个数">
+                <span class="un-select" :class="mergeStats.total > 0 ? 'diff-exist' : 'diff-none'">
+                  <icon icon="struq:warning" v-if="mergeStats.total > 0" />
+                  <icon icon="struq:check" v-else />
+                  {{ currentBlockLabel }}
+                </span>
+              </a-tooltip>
+              <a-divider type="vertical" />
+              <a-tooltip title="待合并个数">
+                <span
+                  class="un-select"
+                  :class="mergeStats.pending > 0 ? 'diff-exist' : 'diff-none'"
+                >
+                  <a-tag :color="mergeStats.pending > 0 ? 'error' : 'success'" :bordered="false">
+                    {{ mergeStats.pending }}
+                  </a-tag>
+                </span>
+              </a-tooltip>
               <a-tooltip title="下一处差异">
-                <ActionLink label="下一处差异" @click="diffHost?.goToDiff('next')">
+                <ActionLink label="下一处差异" @click="mergeHost?.goToBlock('next')">
                   <icon icon="material-symbols:chevron-right" />
                 </ActionLink>
               </a-tooltip>
             </a-space>
-            <a-tooltip :title="showDiff ? '显示全部行' : '显示差异行'">
-              <ActionLink label="只显示差异行" :aria-pressed="showDiff" @click="showDiff = !showDiff">
-                <icon icon="material-symbols:collapse-all" />
+            <a-tooltip title="接受左侧">
+              <ActionLink label="全部取左" @click="mergeHost?.resolveAll('left')">
+                <icon icon="material-symbols:keyboard-double-arrow-right" />
               </ActionLink>
             </a-tooltip>
-            <a-tooltip :title="sideBySide ? '上下显示' : '并排显示'">
-              <ActionLink label="并排显示" :aria-pressed="sideBySide" @click="sideBySide = !sideBySide">
-                <icon icon="rivet-icons:sidebyside" />
-              </ActionLink>
-            </a-tooltip>
-            <a-tooltip title="交换内容">
-              <ActionLink label="交换内容" @click="handleSwitch()">
-                <icon icon="tabler:replace" />
+            <a-tooltip title="接受右侧">
+              <ActionLink label="全部取右" @click="mergeHost?.resolveAll('right')">
+                <icon icon="material-symbols:keyboard-double-arrow-left" />
               </ActionLink>
             </a-tooltip>
           </template>
-          <a-divider type="vertical" :style="{borderInlineStart: isDark ? '1px solid rgba(255, 255, 255, 0.3)' : '1px solid rgba(5, 5, 5, 0.3)'}"/>
-          <!-- 公共按钮：两种模式通用 -->
-          <a-tooltip :title="isDiff ? '切回编辑器视图' : '切到文本对比视图'">
-            <ActionLink :label="isDiff ? '编辑器视图' : '文本对比视图'" :aria-pressed="isDiff" @click="setMode(isDiff ? 'editor' : 'diff')">
-              <icon icon="ix:compare" />
+          <a-tooltip :title="showDiff ? '显示全部行' : '显示差异行'">
+            <ActionLink label="只显示差异行" :aria-pressed="showDiff" @click="showDiff = !showDiff">
+              <icon icon="material-symbols:collapse-all" />
             </ActionLink>
           </a-tooltip>
-          <a-tooltip :title="`自动换行（${TOGGLE_WORD_WRAP_HINT}）`">
-            <ActionLink label="自动换行" :aria-pressed="wordWrap" @click="wordWrap = !wordWrap">
-              <icon icon="mdi:wrap" />
+          <a-tooltip title="复制合并结果">
+            <ActionLink label="复制结果" @click="handleCopyResult()">
+              <icon icon="tabler:copy" />
             </ActionLink>
           </a-tooltip>
-          <a-tooltip :title="`列选择模式（${TOGGLE_COLUMN_SELECTION_HINT}）`">
-            <ActionLink label="列选择模式" :aria-pressed="columnSelection" @click="columnSelection = !columnSelection">
-              <icon icon="uix:column-select" />
-            </ActionLink>
-          </a-tooltip>
-          <a-tooltip v-if="!readOnly" :title="isDiff ? '清空两侧内容' : '清除编辑器内容'">
-            <ActionLink :label="isDiff ? '清空' : '清除'" @click="handleClearText()">
-              <icon icon="lucide:trash" />
-            </ActionLink>
-          </a-tooltip>
-          <a-tooltip :title="isFullscreen ? '退出全屏' : '全屏'">
-            <ActionLink :label="isFullscreen ? '退出全屏' : '全屏'" :aria-pressed="isFullscreen" @click="handleToggleFullScreen()">
-              <icon icon="bx:expand" />
-            </ActionLink>
-          </a-tooltip>
-          <ShortcutHelp ref="shortcutHelpRef" :get-editor="getFocusedEditor" />
-        </a-space>
-      </a-col>
-    </a-row>
+        </template>
+      </a-space>
+      <slot name="title" />
+    </a-flex>
     <div class="a-monaco-editor-area">
       <div ref="editorRef" v-bind="$attrs" class="a-monaco-editor" />
+      <!-- 右下角悬浮按钮：置顶/置底，默认半透明悬浮不透明 -->
+      <div class="a-monaco-jump-btns">
+        <button
+          class="a-monaco-jump-btn"
+          type="button"
+          title="置顶"
+          @click="handleScrollEdge('top')"
+        >
+          <icon icon="material-symbols:vertical-align-top" />
+        </button>
+        <button
+          class="a-monaco-jump-btn"
+          type="button"
+          title="置底"
+          @click="handleScrollEdge('bottom')"
+        >
+          <icon icon="material-symbols:vertical-align-bottom" />
+        </button>
+      </div>
     </div>
   </div>
 </template>
@@ -636,5 +955,9 @@ const handleSwitch = () => {
 .a-monaco-editor-root a[aria-pressed='true'] {
   color: var(--af-toggle-on-text);
   background-color: var(--af-toggle-on-bg);
+}
+/* 视图切换分段选择器：选中项文字用主题蓝 */
+.a-monaco-editor-root :deep(.ant-segmented-item-selected .ant-segmented-item-label) {
+  color: var(--af-primary);
 }
 </style>

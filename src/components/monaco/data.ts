@@ -7,6 +7,8 @@ import { registerBrowserSafeKeybindings } from './shortcuts'
 import './monaco.css'
 
 export type Theme = 'vs' | 'vs-dark' | 'hc-light' | 'hc-black'
+// 视图模式：单编辑器 / 双栏对比 / 三栏合并（中栏是合并结果）
+export type Mode = 'editor' | 'diff' | 'merge'
 // Monaco 独立版内置的 4 个主题（hc-* 是高对比），右下角状态条的“切换主题”用它
 export const THEMES: { value: Theme; label: string }[] = [
   { value: 'vs', label: '浅色' },

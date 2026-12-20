@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, toRef, watch } from 'vue'
 import './Context'
-import { useClipboard } from '@/utils/Clipboard'
-import { useSessionCache } from '@/utils/CacheData'
+import { useEditCache, type EditCacheData } from '@/utils/CacheData'
 import { MonacoEditor } from '@/components/monaco'
 import { usedLang } from '@/components/monaco/data'
 import { Icon } from '@/components/icon'
@@ -14,21 +13,33 @@ import contextText from './Context.ts?raw'
 import { message } from 'ant-design-vue'
 import ActionLink from '@/components/ActionLink.vue'
 
-const sessionCache = useSessionCache('JSRunner')
-
 const props = defineProps({ modelValue: String })
 const pageData = ref({
   help: {
     open: false,
     value: computed(() => {
-      const s = '/*------------------------------------------------------------------------------------------------------------------------------------------*/'
+      const s =
+        '/*------------------------------------------------------------------------------------------------------------------------------------------*/'
       return contextText.substring(contextText.indexOf(s) + s.length + 1)
     })
   }
 })
-const script = ref<string>(props.modelValue || sessionCache.load() || '')
-const result = ref<{ data: any; success: boolean; }>({ data: '', success: true })
-watch(() => props.modelValue, (value) => script.value = value || '')
+const data = useEditCache<EditCacheData>('JSRunner', {
+  mode: 'editor',
+  language: usedLang('javascript'),
+  value: ''
+})
+const value = toRef(data, 'value')
+const result = ref<{ data: any; success: boolean }>({ data: '', success: true })
+watch(
+  () => props.modelValue,
+  (modelValue) => {
+    if (modelValue) {
+      value.value = modelValue
+    }
+  },
+  { immediate: true }
+)
 
 const formatCode = async (code: string): Promise<string> => {
   if (!code) {
@@ -60,9 +71,9 @@ const formatCode = async (code: string): Promise<string> => {
 }
 
 const handleRunner = () => {
-  if (script.value) {
+  if (value.value) {
     try {
-      result.value.data = eval(script.value)?.toString()
+      result.value.data = eval(value.value)?.toString()
       result.value.success = true
     } catch (e) {
       result.value.data = e?.toString()
@@ -76,7 +87,7 @@ const handleRunner = () => {
 
 const handleFormat = async () => {
   try {
-    script.value = await formatCode(script.value)
+    value.value = await formatCode(value.value)
   } catch (e) {
     message.error(`格式化失败：${(e as Error).message}`)
   }
@@ -85,8 +96,12 @@ const handleFormat = async () => {
 
 <template>
   <a-space direction="vertical" :size="20" style="width: 100%">
-    <MonacoEditor v-model="script" @change="sessionCache.cache" :language="usedLang('javascript')"
-                  height="calc(100vh - 400px)">
+    <MonacoEditor
+      v-model="value"
+      v-model:language="data.language"
+      :switchable="false"
+      height="calc(100vh - 400px)"
+    >
       <template #title>
         <a-flex align="center" gap="middle">
           <div class="tip-font">
@@ -105,9 +120,18 @@ const handleFormat = async () => {
       </template>
     </MonacoEditor>
     <div class="tip-font">运行结果：</div>
-    <a-textarea v-model:value="result.data" :style="{color: result.success ? 'black' : 'red'}" readonly />
+    <a-textarea
+      v-model:value="result.data"
+      :style="{ color: result.success ? 'black' : 'red' }"
+      readonly
+    />
     <a-modal title="Help" v-model:open="pageData.help.open" :footer="null" width="80vw">
-      <MonacoEditor v-model="pageData.help.value" read-only :show-tool="false" :language="usedLang('typescript')" />
+      <MonacoEditor
+        v-model="pageData.help.value"
+        read-only
+        :show-tool="false"
+        :language="usedLang('typescript')"
+      />
     </a-modal>
   </a-space>
 </template>
