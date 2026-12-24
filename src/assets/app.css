@@ -7,12 +7,15 @@
     --af-active-text: #1677ff;
     --af-toggle-on-bg: #c6e6ff;
     --af-toggle-on-text: #0958d9;
+    /* 与 ant 树形选中背景（colorPrimaryBg）对齐，文件夹对比列表视图复用 */
+    --af-tree-selected-bg: #e6f4ff;
     --af-glass-bg: rgba(255, 255, 255, 0.2);
     --af-text: rgba(0, 0, 0, 0.88);
     --af-text-secondary: rgba(0, 0, 0, 0.45);
     --af-primary: #1677ff;
     --af-danger: #cf1322;
     --af-success: #389e0d;
+    --af-warning: #d46b08;
     --af-border: #d9d9d9;
     --af-divider: rgba(5, 5, 5, 0.06);
     --af-divider-strong: rgba(5, 5, 5, 0.3);
@@ -22,27 +25,32 @@
     --af-title-edge: #cbd5e0;
 }
 
+/* 深色用 IDEA Islands Dark（JetBrains 新 UI）色板：
+   岛屿表面 #191A1C、控件表面 #27282B、悬停/选中 #2B2D30、边框 #393B40、主蓝 #3574F0、正文 #CED0D6 */
 :root[data-theme='dark'] {
-    --af-bg: #141414;
-    --af-surface: #2a2a2a;
-    --af-surface-hover: rgba(255, 255, 255, 0.1);
+    --af-bg: #191a1c;
+    --af-surface: #27282b;
+    --af-surface-hover: rgba(255, 255, 255, 0.08);
     --af-active-bg: #1668dc;
-    --af-active-text: #fff;
-    --af-toggle-on-bg: rgba(64, 150, 255, 0.5);
-    --af-toggle-on-text: #69b1ff;
-    --af-glass-bg: rgba(20, 20, 20, 0.5);
-    --af-text: rgba(255, 255, 255, 0.85);
-    --af-text-secondary: rgba(255, 255, 255, 0.45);
-    --af-primary: #4096ff;
-    --af-danger: #ff7875;
-    --af-success: #95de64;
-    --af-border: #424242;
+    --af-active-text: #ced0d6;
+    --af-toggle-on-bg: rgba(53, 116, 240, 0.4);
+    --af-toggle-on-text: #83acfc;
+    /* IDEA 新 UI 的树/列表选中是灰底（Gray2），不再用蓝底 */
+    --af-tree-selected-bg: #2b2d30;
+    --af-glass-bg: rgba(25, 26, 28, 0.6);
+    --af-text: #ced0d6;
+    --af-text-secondary: #868a91;
+    --af-primary: #3574f0;
+    --af-danger: #db5c5c;
+    --af-success: #57965c;
+    --af-warning: #d6ae58;
+    --af-border: #393b40;
     --af-divider: rgba(255, 255, 255, 0.12);
     --af-divider-strong: rgba(255, 255, 255, 0.3);
-    --af-fill-weak: #1d1d1d;
-    --af-scrollbar-track: #1d1d1d;
-    --af-title: #a8b3c4;
-    --af-title-edge: #1a2130;
+    --af-fill-weak: #1f2024;
+    --af-scrollbar-track: #1f2024;
+    --af-title: #9da0a8;
+    --af-title-edge: #101114;
 }
 
 body {
@@ -76,7 +84,7 @@ body {
 }
 .header > .bottom-border-line::before,
 .header > .bottom-border-line::after {
-    content: "";
+    content: '';
     position: absolute;
     left: 0;
     bottom: -1px;
@@ -92,15 +100,17 @@ body {
 /*霓虹灯*/
 .neon {
     color: #fff;
-    text-shadow: 0 0 5px #0ff,
-    0 0 10px #0ff,
-    0 0 20px #0ff,
-    0 0 40px #0ff;
+    text-shadow:
+            0 0 5px #0ff,
+            0 0 10px #0ff,
+            0 0 20px #0ff,
+            0 0 40px #0ff;
     animation: neon 1.5s ease-in-out infinite;
 }
 
 @keyframes neon {
-    0%, 100% {
+    0%,
+    100% {
         opacity: 1;
     }
     50% {
@@ -111,9 +121,10 @@ body {
 /*3D立体字*/
 .text-3D {
     color: var(--af-title);
-    text-shadow: 1px 1px 0 var(--af-title-edge),
-    2px 2px 0 var(--af-title-edge),
-    3px 3px 0 var(--af-title-edge);
+    text-shadow:
+            1px 1px 0 var(--af-title-edge),
+            2px 2px 0 var(--af-title-edge),
+            3px 3px 0 var(--af-title-edge);
     transform: rotateX(20deg);
 }
 
@@ -125,21 +136,22 @@ body {
 
 @keyframes glitch {
     0% {
-        text-shadow: none
+        text-shadow: none;
     }
     95% {
-        text-shadow: none
+        text-shadow: none;
     }
     96% {
-        text-shadow: -2px 0 red,
-        22px 0 blue;
+        text-shadow:
+                -2px 0 red,
+                22px 0 blue;
         transform: translate(2px);
     }
     97% {
-        transform: translate(-3px)
+        transform: translate(-3px);
     }
     98% {
-        transform: translate(0)
+        transform: translate(0);
     }
 }
 
@@ -157,7 +169,8 @@ body {
     color: var(--af-text-secondary);
 }
 
-.tip-font, .tip-font a {
+.tip-font,
+.tip-font a {
     user-select: none;
     -moz-user-select: none;
     -ms-user-select: none;
@@ -188,6 +201,10 @@ body {
 
 .divider-border-none {
     border: none;
+}
+
+.divider-border-obvious {
+    border-inline-start: 1px solid var(--af-divider-strong);
 }
 
 .divider-10 {

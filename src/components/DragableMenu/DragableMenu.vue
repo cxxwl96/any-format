@@ -2,7 +2,7 @@
   <div
     ref="iconRef"
     class="draggable-icon"
-    :style="{ left: left + 'px', top: top + 'px'}"
+    :style="{ left: left + 'px', top: top + 'px' }"
     @mousedown="startDrag"
     @mouseup="endDrag"
     @mouseenter="handleMouseEnter"
@@ -13,11 +13,11 @@
     tabindex="0"
     aria-label="打开工具菜单"
   >
-    <img src="/favicon.png" alt="Menu Icon" class="icon-img">
+    <img src="/favicon.png" alt="Menu Icon" class="icon-img" />
   </div>
   <div
     ref="menuRef"
-    :class="{ 'menu': true, 'menu-left': isMenuLeft, 'menu-open': isMenuOpen }"
+    :class="{ menu: true, 'menu-left': isMenuLeft, 'menu-open': isMenuOpen }"
     :style="{ top: menuTop + 'px', left: menuLeftPos + 'px' }"
     @mousedown="startDrag"
     @mouseup="endDrag"
@@ -26,13 +26,13 @@
   >
     <div class="menu-caret menu-caret-left">
       <ActionLink :label="isAffix ? '取消固定菜单' : '固定菜单'" @click="toggleAffix">
-        <Icon icon="ant-design:pushpin-outlined" :class="[isAffix && 'pushpin-rotate']"/>
+        <Icon icon="ant-design:pushpin-outlined" :class="[isAffix && 'pushpin-rotate']" />
       </ActionLink>
       <ActionLink label="设置" @click="showSetting = true">
         <Icon icon="ant-design:setting-outlined" />
       </ActionLink>
       <a v-if="isScrollbar" @mousedown="startRepeating(-1)" @mouseup="stopRepeating">
-        <Icon icon="ant-design:caret-left-filled"/>
+        <Icon icon="ant-design:caret-left-filled" />
       </a>
     </div>
     <div ref="menuItemContentRef" class="menu-item-content">
@@ -49,7 +49,7 @@
     </div>
     <div class="menu-caret menu-caret-right">
       <a v-if="isScrollbar" @mousedown="startRepeating(1)" @mouseup="stopRepeating">
-        <Icon icon="ant-design:caret-right-filled"/>
+        <Icon icon="ant-design:caret-right-filled" />
       </a>
     </div>
   </div>
@@ -77,15 +77,18 @@ const props = defineProps({
 const emits = defineEmits(['change'])
 
 // 有效菜单
-const menus = props.menuItems.filter(menu => !menu.hide)
+const menus = props.menuItems.filter((menu) => !menu.hide)
 // 当前激活的菜单项索引
-const activeMenuItem = ref<MenuItem | undefined>(menus.find(item => item.key === props.activeKey))
-watch(() => props.activeKey, (value) => {
-  const menuItem = menus.find(item => item.key === value)
-  if (menuItem) {
-    selectMenuItem(menuItem)
+const activeMenuItem = ref<MenuItem | undefined>(menus.find((item) => item.key === props.activeKey))
+watch(
+  () => props.activeKey,
+  (value) => {
+    const menuItem = menus.find((item) => item.key === value)
+    if (menuItem) {
+      selectMenuItem(menuItem)
+    }
   }
-})
+)
 
 // 初始化图标和菜单的引用
 const iconRef = ref()
@@ -402,7 +405,9 @@ const handleResizeScrollbar = () => {
 }
 const scrollTo = (num: number) => {
   if (menuItemContentRef.value) {
-    menuItemContentRef.value.scrollTo({left: menuItemContentRef.value.scrollLeft + num * scrollNum})
+    menuItemContentRef.value.scrollTo({
+      left: menuItemContentRef.value.scrollLeft + num * scrollNum
+    })
   }
 }
 let repeatingTimer: NodeJS.Timeout
@@ -414,7 +419,6 @@ const startRepeating = (num: number) => {
 const stopRepeating = () => {
   clearInterval(repeatingTimer)
 }
-
 
 onMounted(() => {
   updateMenuPosition()
@@ -459,6 +463,10 @@ $menu-bg: var(--af-surface);
 .icon-img {
   height: 60%;
   object-fit: cover; /* 确保图标填满容器 */
+  /* 原 logo 的黑色部分在深色底上会隐身，换黑色部分提亮的变体 */
+  :root[data-theme='dark'] & {
+    content: url('/favicon-dark.png');
+  }
 }
 
 .menu {
@@ -506,7 +514,6 @@ $menu-bg: var(--af-surface);
       background: #4096ff;
       cursor: pointer;
     }
-
   }
 
   &:not(.menu-left) {
@@ -525,7 +532,9 @@ $menu-bg: var(--af-surface);
     align-items: center;
     border-radius: 3px;
     font-size: 14px;
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+    font-family:
+      -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans',
+      sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
     text-decoration: none;
     white-space: nowrap;
     color: var(--af-text);

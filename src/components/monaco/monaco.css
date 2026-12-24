@@ -18,7 +18,6 @@
 .a-monaco-editor-root {
     display: flex;
     flex-direction: column;
-    gap: 8px;
 }
 
 .a-monaco-editor-root.is-fullscreen {
@@ -27,7 +26,7 @@
 }
 
 .a-monaco-editor-root.is-fullscreen[data-theme='dark'] {
-    background-color: #1e1e1e;
+    background-color: #191a1c;
 }
 
 /* 全屏时编辑区撑满剩余高度，盖掉 height 属性写死的行内样式 */
@@ -104,9 +103,9 @@
 }
 
 .a-monaco-cursor-position[data-theme='dark'] .a-monaco-cursor-input {
-    border-color: #69b1ff;
-    background-color: #2d2d30;
-    color: #cccccc;
+    border-color: #548af7;
+    background-color: #27282b;
+    color: #ced0d6;
 }
 
 /* 列选择模式标记 */
@@ -123,8 +122,32 @@
     background-color: rgb(105 177 255 / 18%);
 }
 
-/* 空内容提示：挂在首行文字位置，粘贴/快捷键做成链接 */
-/*noinspection CssUnresolvedCustomProperty*/
+/* 拖入文件覆盖层：纯视觉提示，pointer-events 放行让下方编辑器照常收到 drop */
+.a-monaco-drop-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    pointer-events: none;
+    border: 2px dashed #1677ff;
+    border-radius: 4px;
+    /* 背景不透明：盖住底下的编辑器内容，多栏时高亮区域一目了然 */
+    background-color: #e6f4ff;
+    color: #1677ff;
+    font-size: 14px;
+}
+
+.a-monaco-editor-root[data-theme='dark'] .a-monaco-drop-overlay {
+    border-color: #69b1ff;
+    background-color: #15325b;
+    color: #69b1ff;
+}
+
+/* 空内容提示：挂在首行文字位置，粘贴/快捷键做成链接 */ /*noinspection CssUnresolvedCustomProperty*/
 .a-monaco-empty-hint {
     position: absolute;
     display: flex;
@@ -220,9 +243,9 @@
 
 /* 菜单挂在编辑器根节点下，暗色判定跟根节点的 data-theme 走，不再依赖 Monaco 的主题类名 */
 .a-monaco-editor-root[data-theme='dark'] .a-monaco-hint-menu {
-    border-color: rgb(255 255 255 / 15%);
-    background-color: #252526;
-    color: #cccccc;
+    border-color: #393b40;
+    background-color: #27282b;
+    color: #ced0d6;
 }
 
 .a-monaco-editor-root[data-theme='dark'] .a-monaco-hint-menu-item:hover {
@@ -256,8 +279,7 @@
     }
 
     /* 溢出开关（···，里面只有“显示移动的代码块”一项）竖排时被 20px 块高裁掉看不见，
-       横排后会露出来半截，跟着箭头一起藏；前面没有按钮时（首行单行差异 Monaco 原生
-       就把主按钮挤进开关，maxItems: 1）它是唯一子项，不能藏 */
+       横排后会露出来半截，跟着箭头一起藏；前面没有按钮时它是唯一子项，不能藏 */
     & .actions-container .action-item:not(:first-child):has(.codicon-toolbar-more) {
         display: none;
     }
@@ -440,8 +462,10 @@
     font: inherit;
     color: #4b5563;
     cursor: pointer;
-    opacity: 0.5;
+    opacity: 0.9;
     transition: opacity 0.15s;
+    -webkit-backdrop-filter: blur(16px) saturate(1.4);
+    backdrop-filter: blur(16px) saturate(1.4);
 }
 
 .a-monaco-jump-btn:hover {

@@ -25,7 +25,7 @@ const pageData = ref({
   }
 })
 const data = useEditCache<EditCacheData>('JSRunner', {
-  mode: 'editor',
+  mode: 'edit',
   language: usedLang('javascript'),
   value: ''
 })
@@ -99,13 +99,12 @@ const handleFormat = async () => {
     <MonacoEditor
       v-model="value"
       v-model:language="data.language"
-      :switchable="false"
+      :modes="null"
       height="calc(100vh - 400px)"
     >
       <template #title>
         <a-flex align="center" gap="middle">
           <div class="tip-font">
-            脚本：
             <a-flex gap="small" style="display: inline-flex">
               <ActionLink @click="handleFormat">格式化</ActionLink>
             </a-flex>

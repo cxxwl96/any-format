@@ -21,10 +21,25 @@ darkMedia.addEventListener('change', (e) => {
 })
 
 /** 当前究竟是浅色还是深色 */
-export const isDark = computed(() => appSetting.theme === 'dark' || (appSetting.theme === 'system' && systemDark.value))
+export const isDark = computed(
+  () => appSetting.theme === 'dark' || (appSetting.theme === 'system' && systemDark.value)
+)
 
-// ant 组件靠 CSS-in-JS 算法换肤，自有样式靠 data-theme + CSS 变量，两条路都要接上
-export const antTheme = computed(() => ({ algorithm: isDark.value ? theme.darkAlgorithm : theme.defaultAlgorithm }))
+// ant 组件靠 CSS-in-JS 算法换肤，自有样式靠 data-theme + CSS 变量，两条路都要接上。
+// 深色基座抬到 Islands Dark 的 #191A1C（默认算法给 #141414，比页面底色更深会两层皮），
+// 主蓝跟 IDEA 的 Blue6 #3574F0 对齐
+export const antTheme = computed(() =>
+  isDark.value
+    ? {
+      algorithm: theme.darkAlgorithm,
+      token: {
+        colorBgBase: '#191a1c',
+        colorPrimary: '#3574f0',
+        colorLink: '#3574f0'
+      }
+    }
+    : { algorithm: theme.defaultAlgorithm }
+)
 
 watch(
   isDark,

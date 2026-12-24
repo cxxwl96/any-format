@@ -71,10 +71,11 @@ const deleteLinesEdit = (
 const blockFingerprint = (leftLines: string[], rightLines: string[]) =>
   `${leftLines.join('\n')}\u0000${rightLines.join('\n')}`
 
-// 差异编辑器同款斜纹空白：补齐块内比其它栏矮出的行数
-const makeFillDom = () => {
+// 差异编辑器同款斜纹空白：补齐块内比其它栏矮出的行数；中栏补齐带块状态色（未决红/已决绿），
+// 纯插入块取左前后中栏只有这块区域可变，斜纹→红→绿才看得出决策生效
+const makeFillDom = (className = 'diagonal-fill') => {
   const dom = document.createElement('div')
-  dom.className = 'diagonal-fill'
+  dom.className = className
   return dom
 }
 
@@ -287,8 +288,7 @@ export const createMergeController = (
         ? startOwner.modified.startLineNumber + (s - startOwner.original.startLineNumber)
         : s + deltas[s]
       const end = endOwner
-        ? endOwner.modified.endLineNumberExclusive -
-        (endOwner.original.endLineNumberExclusive - e)
+        ? endOwner.modified.endLineNumberExclusive - (endOwner.original.endLineNumberExclusive - e)
         : e - 1 + deltas[e - 1] + 1
       return { start, end }
     })
@@ -329,6 +329,10 @@ export const createMergeController = (
       (change) => change.original.length > 0 || change.modified.length > 0
     )
 
+    // 中栏块装饰以 blocks[].decorId 为权威来源（resolve/undo 都是按块替换并回写 id）。
+    // restore 路径不经过 setValue（setValue 会清掉全部装饰），重建必须带上旧 id 逐轮替换，
+    // 否则每次参照恢复都往中栏叠一层高亮，颜色一次比一次深；常规路径 setValue 后旧 id 已失效，传入无害
+    const prevCenterDecorIds = blocks.flatMap((block) => (block.decorId ? [block.decorId] : []))
     const prevResolved = new Map(
       blocks
         .filter((block) => block.resolved)
@@ -376,8 +380,13 @@ export const createMergeController = (
           }
           return blockDecorOption(startLine, lines, !!blocks[i].resolved)
         })
-        centerModel.deltaDecorations([], decorInput).forEach((id, i) => (blocks[i].decorId = id))
-        leftDecorIds = leftModel.deltaDecorations(leftDecorIds, lineDiffDecorations(changes, 'left'))
+        centerModel
+          .deltaDecorations(prevCenterDecorIds, decorInput)
+          .forEach((id, i) => (blocks[i].decorId = id))
+        leftDecorIds = leftModel.deltaDecorations(
+          leftDecorIds,
+          lineDiffDecorations(changes, 'left')
+        )
         rightDecorIds = rightModel.deltaDecorations(
           rightDecorIds,
           lineDiffDecorations(changes, 'right')
@@ -422,7 +431,9 @@ export const createMergeController = (
         }
         return blockDecorOption(blockStartLine[i], lines, !!block.resolved)
       })
-      centerModel.deltaDecorations([], decorInput).forEach((id, i) => (blocks[i].decorId = id))
+      centerModel
+        .deltaDecorations(prevCenterDecorIds, decorInput)
+        .forEach((id, i) => (blocks[i].decorId = id))
       leftDecorIds = leftModel.deltaDecorations(leftDecorIds, lineDiffDecorations(changes, 'left'))
       rightDecorIds = rightModel.deltaDecorations(
         rightDecorIds,
@@ -681,7 +692,8 @@ export const createMergeController = (
       editor: monaco.editor.IStandaloneCodeEditor,
       ids: string[],
       selfHeight: (metric: (typeof metrics)[number]) => number,
-      anchorOf: (block: DiffBlock, metric: (typeof metrics)[number]) => number
+      anchorOf: (block: DiffBlock, metric: (typeof metrics)[number]) => number,
+      domFor?: (block: DiffBlock) => HTMLElement
     ) => {
       editor.changeViewZones((accessor) => {
         ids.forEach((id) => accessor.removeZone(id))
@@ -695,7 +707,7 @@ export const createMergeController = (
               accessor.addZone({
                 afterLineNumber: anchorOf(block, metric),
                 heightInLines: pad,
-                domNode: makeFillDom(),
+                domNode: domFor ? domFor(block) : makeFillDom(),
                 ordinal: i
               })
             )
@@ -719,7 +731,8 @@ export const createMergeController = (
       centerEditor,
       centerPadIds,
       (m) => m.centerRows,
-      (_block, m) => m.centerAnchor
+      (_block, m) => m.centerAnchor,
+      (block) => makeFillDom(block.resolved ? 'merge-line-resolved' : 'merge-line-undecided')
     )
   }
 
@@ -912,11 +925,21 @@ export const createMergeController = (
     const lines = side === 'left' ? block.leftLines : block.rightLines
     const startLine = range.startLineNumber
     const lineCountBefore = centerModel.getLineCount()
-    // 取左：中栏本来就是左栏内容，标记即可；取右：把块的左侧行换成右侧内容
-    if (side === 'right') {
+    // 未决块允许手动编辑（装饰器随编辑生长），装饰器范围才是块的真实行区间，缓存行数不可信。
+    // 取右：把块的左侧行换成右侧内容；取左：中栏本来就是左栏内容时零编辑，
+    // 但块内被手动编辑过时左栏值已经不在中栏，必须真实写回，纯标记会让用户看到"没取左"
+    const span = range.endLineNumber - range.startLineNumber + 1
+    const currentText =
+      block.leftLines.length > 0
+        ? centerModel.getValueInRange({
+          startLineNumber: startLine,
+          startColumn: 1,
+          endLineNumber: range.endLineNumber,
+          endColumn: centerModel.getLineMaxColumn(range.endLineNumber)
+        })
+        : ''
+    if (currentText !== lines.join('\n')) {
       centerEditor.pushUndoStop()
-      // 未决块允许手动编辑（装饰器随编辑生长），装饰器范围才是块的真实行区间，缓存行数不可信
-      const span = range.endLineNumber - range.startLineNumber + 1
       if (block.leftLines.length > 0) {
         const edit = lines.length
           ? {
@@ -956,7 +979,7 @@ export const createMergeController = (
       centerEditor.pushUndoStop()
     }
     const newStart =
-      side === 'right' && block.leftLines.length === 0 && lines.length > 0 && block.padAtEnd
+      block.leftLines.length === 0 && lines.length > 0 && block.padAtEnd
         ? lineCountBefore + 1
         : Math.min(startLine, centerModel.getLineCount())
     setBlockDecor(block, newStart, lines, true)
@@ -966,39 +989,40 @@ export const createMergeController = (
     notify()
   }
 
-  /** 一次事务处理全部未决块，undo 一次全撤 */
-  const resolveAll = (side: MergeSide) => {
-    const pending = blocks.map((block, i) => ({ block, i })).filter(({ block }) => !block.resolved)
+  /** 一次事务处理全部未决块，undo 一次全撤；force = 页面级整体接受（接受全部左/右侧）：
+   *  已决到另一侧的块也要翻转，手动「全部取左/右」保持只处理未决块 */
+  const resolveAll = (side: MergeSide, force = false) => {
+    const pending = blocks
+      .map((block, i) => ({ block, i }))
+      .filter(({ block }) => (force ? block.resolved !== side : !block.resolved))
     if (!pending.length) {
       return
     }
-    if (side === 'left') {
-      // 中栏本来就是左栏内容，直接标记
-      pending.forEach(({ block }) => {
-        const range = centerModel.getDecorationRange(block.decorId)
-        block.resolved = 'left'
-        if (range) {
-          setBlockDecor(block, range.startLineNumber, block.leftLines, true)
-        }
-      })
-      refreshMergeOverlays()
-      notify()
-      return
-    }
     const lineCountBefore = centerModel.getLineCount()
-    // 未决块允许手动编辑（装饰器随编辑生长），装饰器范围才是块的真实行区间，缓存行数不可信
-    const edits = pending.map(({ block }) => {
-      const range = centerModel.getDecorationRange(block.decorId)!
+    // 未决块允许手动编辑（装饰器随编辑生长），装饰器范围才是块的真实行区间，缓存行数不可信。
+    // 取左与单个取左同规则：块内被手动编辑过时左栏值已不在中栏，要真实写回；
+    // 内容未偏离左栏的块零编辑纯标记，纯插入块只有取右才有内容可填
+    const plans = pending.flatMap(({ block }) => {
+      const range = centerModel.getDecorationRange(block.decorId)
+      if (!range) {
+        return []
+      }
       const startLine = range.startLineNumber
       const span = range.endLineNumber - range.startLineNumber + 1
-      const lines = block.rightLines
+      const lines = side === 'left' ? block.leftLines : block.rightLines
+      let edit: monaco.editor.IIdentifiedSingleEditOperation | null = null
       if (block.leftLines.length > 0) {
-        return {
-          block,
-          lines,
-          startLine,
-          span,
-          edit: lines.length
+        // 内容已等于目标侧时零编辑纯标记（未决取左的快速路径）；force 翻转已决块时内容
+        // 必然不同，同一条件自然写回
+        const sameAsTarget =
+          centerModel.getValueInRange({
+            startLineNumber: startLine,
+            startColumn: 1,
+            endLineNumber: range.endLineNumber,
+            endColumn: centerModel.getLineMaxColumn(range.endLineNumber)
+          }) === lines.join('\n')
+        if (!sameAsTarget) {
+          edit = lines.length
             ? {
               range: {
                 startLineNumber: startLine,
@@ -1010,14 +1034,10 @@ export const createMergeController = (
             }
             : deleteLinesEdit(centerModel, startLine, span)
         }
-      }
-      // 纯插入块：把右侧行插进块位置（padAtEnd 时块锚在最后一行，要接到文末）
-      return {
-        block,
-        lines,
-        startLine,
-        span,
-        edit: block.padAtEnd
+      } else if (side === 'right' && lines.length > 0 && block.resolved !== 'right') {
+        // 纯插入块取右：把右侧行插进块位置（padAtEnd 时块锚在最后一行，要接到文末）；
+        // 已决右的插入行已在中栏，不再重复插
+        edit = block.padAtEnd
           ? {
             range: {
               startLineNumber: lineCountBefore,
@@ -1036,31 +1056,41 @@ export const createMergeController = (
             },
             text: `${lines.join('\n')}\n`
           }
+      } else if (side === 'left' && block.resolved === 'right' && span > 0) {
+        // 纯插入块已决右翻转为取左：把已插入中栏的行删掉
+        edit = deleteLinesEdit(centerModel, startLine, span)
       }
+      return [{ block, lines, startLine, span, edit }]
     })
-    centerEditor.pushUndoStop()
-    centerEditor.executeEdits(
-      'merge',
-      edits.map(({ edit }) => edit)
-    )
-    centerEditor.pushUndoStop()
+    const toEdit = plans.filter(({ edit }) => edit)
+    if (toEdit.length) {
+      centerEditor.pushUndoStop()
+      centerEditor.executeEdits(
+        'merge',
+        toEdit.map(({ edit }) => edit!)
+      )
+      centerEditor.pushUndoStop()
+    }
     // 多条 edit 一个事务套用（基于同一份编辑前状态），装饰会由 Monaco 自动跟随，
     // 但重设已决块范围时不能直接用编辑前行号——前面块增删行会平移后面的块，
-    // 要累加前面块造成的行数增量（取右后块行数 - 取右前行数）
-    const ids = edits.map(({ block }) => block.decorId)
+    // 要累加前面块造成的行数增量（决策后块行数 - 决策前行数）；纯标记块虽不改文本，
+    // 行号同样会被前面的写回平移
     let shift = 0
-    const resolved = edits.map(({ block, lines, startLine, span }) => {
+    const resolved = plans.map(({ block, lines, startLine, span, edit }) => {
       block.resolved = side
       const line =
         block.leftLines.length === 0 && lines.length > 0 && block.padAtEnd
           ? lineCountBefore + shift + 1
           : startLine + shift
-      shift += block.leftLines.length > 0 ? lines.length - span : lines.length
+      if (edit) {
+        shift +=
+          block.leftLines.length > 0 ? lines.length - span : side === 'right' ? lines.length : -span
+      }
       return { block, lines, line: Math.min(line, centerModel.getLineCount()) }
     })
     centerModel
       .deltaDecorations(
-        ids,
+        plans.map(({ block }) => block.decorId),
         resolved.map(({ lines, line }) => blockDecorOption(line, lines, true))
       )
       .forEach((id, i) => (resolved[i].block.decorId = id))
@@ -1075,9 +1105,10 @@ export const createMergeController = (
     }
     syncing = true
     try {
-      // 撤销把取右的块还原回左栏内容时，块回到未决态并重新给按钮（取左不改内容，无需侦测）
+      // 撤销把已决块还原回决策前内容时，块回到未决态并重新给按钮：
+      // 取右块内容变回左栏内容即回退；取左块内容偏离左栏值（撤销写回/手动编辑）即回退
       blocks.forEach((block) => {
-        if (block.resolved !== 'right') {
+        if (!block.resolved) {
           return
         }
         const range = centerModel.getDecorationRange(block.decorId)
@@ -1096,8 +1127,9 @@ export const createMergeController = (
             endLineNumber: end,
             endColumn: centerModel.getLineMaxColumn(end)
           })
-          reverted = current === block.leftLines.join('\n')
-        } else if (block.rightLines.length > 0) {
+          const isLeft = current === block.leftLines.join('\n')
+          reverted = block.resolved === 'left' ? !isLeft : isLeft
+        } else if (block.resolved === 'right' && block.rightLines.length > 0) {
           // 纯插入块取右后撤销：插入的行消失即回未决
           const end = Math.min(
             range.startLineNumber + block.rightLines.length - 1,
@@ -1142,10 +1174,18 @@ export const createMergeController = (
     resolve,
     resolveAll,
     rebuild,
+    /** 中栏被控制器外部的程序性写入替换（换文件的缓存回填/页面接受回填）时，
+     *  把当前内容登记为参照：随后由左右内容变化触发的 rebuild 按参照恢复块决策，
+     *  否则 rebuild 会把中栏重写回左栏基底，切回文件时丢掉缓存的合并结果 */
+    setReference() {
+      referenceLines = centerModel.getValue().split('\n')
+    },
     getStats,
     setHideUnchanged,
     goToBlock,
     getBlockIndexAtLine,
+    /** 重建期间中栏模型被程序性重写（左栏为底的未决态），外层内容监听要据此跳过外发 */
+    isSyncing: () => syncing,
     onDidChange(listener: () => void) {
       listeners.push(listener)
     },

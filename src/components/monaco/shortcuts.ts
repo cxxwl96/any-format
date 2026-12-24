@@ -13,12 +13,22 @@ const TOGGLE_WORD_WRAP_LABEL = '切换自动换行'
 export const TOGGLE_WORD_WRAP_HINT = isMac ? '⌃⌥W' : 'Ctrl+Alt+W'
 /** 差异编辑器里 wordWrap 被 wordWrapOverride1 盖住，命令改不动，只能通知组件自己翻两侧 */
 export const WORD_WRAP_TOGGLE_EVENT = 'a-monaco-toggle-word-wrap'
+/** 保存当前聚焦栏：有文件句柄写回来源文件，没有句柄弹另存为；⌘/Ctrl+S 在编辑器聚焦时会被 Monaco 拦下，不触发浏览器保存网页 */
+const SAVE_PANE_SOURCE = 'editor.action.savePaneSource'
+const SAVE_PANE_SOURCE_LABEL = '保存当前栏到文件'
+/** 保存要组件协作（聚焦栏、来源句柄、磁盘基线都在组件侧），动作里只发通知 */
+export const SAVE_PANE_SOURCE_EVENT = 'a-monaco-save-pane-source'
 
 /** 浏览器快捷键里代表 CtrlCmd 的令牌：Mac 上是 ⌘，其它平台上 Monaco 已解析为 ctrl */
 const CMD = 'cmd'
 const MODIFIERS = ['ctrl', 'alt', 'shift', 'meta']
 const MOD_SYMBOL: { [key: string]: string } = { ctrl: '⌃', alt: '⌥', shift: '⇧', meta: '⌘' }
-const MOD_LABEL: { [key: string]: string } = { ctrl: 'Ctrl', alt: 'Alt', shift: 'Shift', meta: 'Win' }
+const MOD_LABEL: { [key: string]: string } = {
+  ctrl: 'Ctrl',
+  alt: 'Alt',
+  shift: 'Shift',
+  meta: 'Win'
+}
 const KEY_LABEL: { [key: string]: string } = {
   UpArrow: '↑',
   DownArrow: '↓',
@@ -308,7 +318,8 @@ const COMMAND_LABEL: { [command: string]: string } = {
   toggleExplainMode: '切换说明模式',
   'diffEditor.exitCompareMove': '退出移动对比',
   // 本项目自己补的显示开关
-  [TOGGLE_WORD_WRAP]: TOGGLE_WORD_WRAP_LABEL
+  [TOGGLE_WORD_WRAP]: TOGGLE_WORD_WRAP_LABEL,
+  [SAVE_PANE_SOURCE]: SAVE_PANE_SOURCE_LABEL
 }
 
 const PANEL_COMMANDS = new Set([
@@ -405,15 +416,18 @@ const CATEGORIES = [
 ]
 
 const CATEGORY_RULES: { [category: string]: RegExp } = {
-  '光标移动': /^(cursor(?!.*Select)|scroll(Line|Page)(Up|Down)$)/,
-  '选择': /(Select$|^expandLineSelection|^editor\.action\.selectAll$|smartSelect|SelectionAnchor|^cancelSelection$)/,
-  '多光标与列选择': /(toggleColumnSelection|insertCursor|ColumnSelect|SelectionToNextFindMatch|selectHighlights|changeAll|linkedEditing|removeSecondaryCursors)/,
-  '编辑': /^(tab$|outdent$|lineBreakInsert|delete|editor\.action\.(indentLines|outdentLines|insertLine|joinLines|transposeLetters|deleteLines|copyLines|moveLines|commentLine|blockComment|addCommentLine|removeCommentLine|removeBrackets|trimTrailingWhitespace|inPlaceReplace))/,
-  '撤销重做': /^(undo|redo|cursorUndo)$/,
-  '查找与替换': /(find|Find|replace|Replace|PreserveCase)/,
-  '折叠': /^editor\.(fold|unfold|toggleFold|createFoldingRange|removeManualFolding)/,
-  '导航与问题': /(marker|WordHighlight|Definition|Implementation|References|Bracket|gotoLine|quickOutline|accessibleDiffViewer)/,
-  '语言功能与格式化': /^(editor\.action\.(format|organizeImports|quickFix|autoFix|refactor|rename|trigger|showHover|quickCommand|showContextMenu|toggleTabFocusMode|inlineSuggest)|editor\.action\.inlineEdit)/
+  光标移动: /^(cursor(?!.*Select)|scroll(Line|Page)(Up|Down)$)/,
+  选择: /(Select$|^expandLineSelection|^editor\.action\.selectAll$|smartSelect|SelectionAnchor|^cancelSelection$)/,
+  多光标与列选择:
+    /(toggleColumnSelection|insertCursor|ColumnSelect|SelectionToNextFindMatch|selectHighlights|changeAll|linkedEditing|removeSecondaryCursors)/,
+  编辑: /^(tab$|outdent$|lineBreakInsert|delete|editor\.action\.(indentLines|outdentLines|insertLine|joinLines|transposeLetters|deleteLines|copyLines|moveLines|commentLine|blockComment|addCommentLine|removeCommentLine|removeBrackets|trimTrailingWhitespace|inPlaceReplace))/,
+  撤销重做: /^(undo|redo|cursorUndo)$/,
+  查找与替换: /(find|Find|replace|Replace|PreserveCase)/,
+  折叠: /^editor\.(fold|unfold|toggleFold|createFoldingRange|removeManualFolding)/,
+  导航与问题:
+    /(marker|WordHighlight|Definition|Implementation|References|Bracket|gotoLine|quickOutline|accessibleDiffViewer)/,
+  语言功能与格式化:
+    /^(editor\.action\.(format|organizeImports|quickFix|autoFix|refactor|rename|trigger|showHover|quickCommand|showContextMenu|toggleTabFocusMode|inlineSuggest)|editor\.action\.inlineEdit)/
 }
 
 /** 固定排在所属分组第一行的命令 */
@@ -422,37 +436,37 @@ const pinnedRank = (command: string): number => (PINNED_COMMANDS.has(command) ? 
 
 export type ShortcutRow = {
   /** 命令 id，作为行唯一键 */
-  command: string;
+  command: string
   /** 功能说明 */
-  desc: string;
+  desc: string
   /** 键位写法，同一命令可能有多个绑定 */
-  keys: string[];
+  keys: string[]
   /** 命中的浏览器占用说明，为空表示该键位由编辑器正常接管 */
-  reserved: string[];
+  reserved: string[]
   /** 搜索用文本：说明、命令 id、键位符号与英文别名合并后的小写串 */
-  search: string;
+  search: string
   /** 只含键位的搜索文本，用于单字母和修饰键这类容易和命令 id 撞车的关键词 */
-  keySearch: string;
+  keySearch: string
 }
 
 export type ShortcutGroup = {
-  title: string;
-  note?: string;
-  rows: ShortcutRow[];
+  title: string
+  note?: string
+  rows: ShortcutRow[]
 }
 
 /** Monaco 的键位串（ctrl+shift+RightArrow / meta+K meta+C）转成本平台可读写法 */
 const formatChord = (chord: string): string => {
   return chord
     .split(' ')
-    .map(part => {
+    .map((part) => {
       const tokens = part.split('+')
-      const mods = MODIFIERS.filter(mod => tokens.includes(mod)).map(mod =>
+      const mods = MODIFIERS.filter((mod) => tokens.includes(mod)).map((mod) =>
         isMac ? MOD_SYMBOL[mod] : MOD_LABEL[mod]
       )
       const keys = tokens
-        .filter(token => !MODIFIERS.includes(token))
-        .map(token => KEY_LABEL[token] || (token.length === 1 ? token.toUpperCase() : token))
+        .filter((token) => !MODIFIERS.includes(token))
+        .map((token) => KEY_LABEL[token] || (token.length === 1 ? token.toUpperCase() : token))
       return isMac ? `${mods.join('')}${keys.join('')}` : [...mods, ...keys].join(' + ')
     })
     .join(isMac ? ' ' : ' + ')
@@ -480,7 +494,7 @@ const CHORD_ALIAS: { [token: string]: string } = {
 /** 一条 Monaco 键位串展开成可搜索文本：原始令牌 + 别名，空格分隔 */
 const chordSearchText = (chord: string): string => {
   const tokens: string[] = []
-  chord.split(/[\s+]+/).forEach(token => {
+  chord.split(/[\s+]+/).forEach((token) => {
     tokens.push(token.toLowerCase())
     if (CHORD_ALIAS[token]) {
       tokens.push(CHORD_ALIAS[token])
@@ -531,12 +545,17 @@ const NATIVE_KEYS = new Set(['C', 'V', 'X', 'A'])
  * @return label 与列表同款的键位文本；prevent 是否该拦掉浏览器默认行为
  */
 export const captureChord = (e: KeyboardEvent): { label: string; prevent: boolean } | undefined => {
-  const mods = [e.ctrlKey && 'ctrl', e.altKey && 'alt', e.shiftKey && 'shift', isMac && e.metaKey && 'meta']
-    .filter(Boolean) as string[]
-  const token = CODE_TOKEN[e.code]
-    || (/^Key[A-Z]$/.test(e.code) ? e.code.slice(3) : '')
-    || (/^Digit[0-9]$/.test(e.code) ? e.code.slice(5) : '')
-    || (/^F([1-9]|1[0-2])$/.test(e.code) ? e.code : '')
+  const mods = [
+    e.ctrlKey && 'ctrl',
+    e.altKey && 'alt',
+    e.shiftKey && 'shift',
+    isMac && e.metaKey && 'meta'
+  ].filter(Boolean) as string[]
+  const token =
+    CODE_TOKEN[e.code] ||
+    (/^Key[A-Z]$/.test(e.code) ? e.code.slice(3) : '') ||
+    (/^Digit[0-9]$/.test(e.code) ? e.code.slice(5) : '') ||
+    (/^F([1-9]|1[0-2])$/.test(e.code) ? e.code : '')
   if (!token || (!mods.length && !/^F/.test(token))) {
     return undefined
   }
@@ -551,9 +570,9 @@ const reservedReason = (chord: string): string | undefined => {
   for (const part of chord.split(' ')) {
     const tokens = part.split('+')
     const normalized = tokens
-      .filter(token => MODIFIERS.includes(token))
-      .map(token => (token === 'meta' || (!isMac && token === 'ctrl') ? CMD : token))
-    const key = tokens.find(token => !MODIFIERS.includes(token))
+      .filter((token) => MODIFIERS.includes(token))
+      .map((token) => (token === 'meta' || (!isMac && token === 'ctrl') ? CMD : token))
+    const key = tokens.find((token) => !MODIFIERS.includes(token))
     if (!key) {
       continue
     }
@@ -573,11 +592,15 @@ const categoryOf = (command: string): string => {
   if (PANEL_COMMANDS.has(command) || command.startsWith('quickInput.')) {
     return '面板内'
   }
-  return Object.keys(CATEGORY_RULES).find(category => CATEGORY_RULES[category].test(command)) || '其他'
+  return (
+    Object.keys(CATEGORY_RULES).find((category) => CATEGORY_RULES[category].test(command)) || '其他'
+  )
 }
 
 type KeybindingItem = { chords?: string[]; command?: string }
-type KeybindingSource = { _standaloneKeybindingService?: { getKeybindings: () => KeybindingItem[] } }
+type KeybindingSource = {
+  _standaloneKeybindingService?: { getKeybindings: () => KeybindingItem[] }
+}
 
 /**
  * 读取编辑器当前真实生效的键位，按分类返回
@@ -588,9 +611,14 @@ type KeybindingSource = { _standaloneKeybindingService?: { getKeybindings: () =>
  */
 export const collectShortcuts = (editor?: monaco.editor.IStandaloneCodeEditor): ShortcutGroup[] => {
   const bindings =
-    (editor as unknown as KeybindingSource | undefined)?._standaloneKeybindingService?.getKeybindings() || []
-  const grouped = new Map<string, { desc: string; keys: Set<string>; reserved: Set<string>; search: string[] }>()
-  bindings.forEach(item => {
+    (
+      editor as unknown as KeybindingSource | undefined
+    )?._standaloneKeybindingService?.getKeybindings() || []
+  const grouped = new Map<
+    string,
+    { desc: string; keys: Set<string>; reserved: Set<string>; search: string[] }
+  >()
+  bindings.forEach((item) => {
     const command = item.command
     if (!command || HIDDEN_COMMANDS.has(command) || !item.chords?.length) {
       return
@@ -601,7 +629,7 @@ export const collectShortcuts = (editor?: monaco.editor.IStandaloneCodeEditor): 
       reserved: new Set<string>(),
       search: []
     }
-    item.chords.forEach(chord => {
+    item.chords.forEach((chord) => {
       const reason = reservedReason(chord)
       if (reason) {
         entry.reserved.add(reason)
@@ -612,7 +640,7 @@ export const collectShortcuts = (editor?: monaco.editor.IStandaloneCodeEditor): 
     grouped.set(command, entry)
   })
 
-  return CATEGORIES.map(title => ({
+  return CATEGORIES.map((title) => ({
     title,
     note:
       title === '面板内'
@@ -633,10 +661,13 @@ export const collectShortcuts = (editor?: monaco.editor.IStandaloneCodeEditor): 
           command
         }
       })
-      .sort((a, b) => (pinnedRank(a.command) - pinnedRank(b.command))
-        || (a.reserved.length - b.reserved.length)
-        || a.desc.localeCompare(b.desc, 'zh-CN'))
-  })).filter(group => group.rows.length > 0)
+      .sort(
+        (a, b) =>
+          pinnedRank(a.command) - pinnedRank(b.command) ||
+          a.reserved.length - b.reserved.length ||
+          a.desc.localeCompare(b.desc, 'zh-CN')
+      )
+  })).filter((group) => group.rows.length > 0)
 }
 
 /**
@@ -644,8 +675,19 @@ export const collectShortcuts = (editor?: monaco.editor.IStandaloneCodeEditor): 
  * 中文单字（查、折）是说明文字而非键位，不参与该判定。
  */
 const KEY_WORDS = new Set([
-  'cmd', 'ctrl', 'alt', 'shift', 'meta', 'win',
-  'option', 'command', 'control', '⌘', '⌃', '⌥', '⇧'
+  'cmd',
+  'ctrl',
+  'alt',
+  'shift',
+  'meta',
+  'win',
+  'option',
+  'command',
+  'control',
+  '⌘',
+  '⌃',
+  '⌥',
+  '⇧'
 ])
 const isKeyWord = (word: string): boolean =>
   KEY_WORDS.has(word) || (word.length === 1 && word.charCodeAt(0) < 128)
@@ -664,7 +706,10 @@ const isChordWord = (word: string): boolean => /[⌘⌃⌥⇧]/.test(word) && !/
  * @param keyword 搜索关键词，为空时原样返回
  */
 export const filterShortcuts = (groups: ShortcutGroup[], keyword: string): ShortcutGroup[] => {
-  const words = keyword.toLowerCase().split(/[\s+,/;、-]+/).filter(Boolean)
+  const words = keyword
+    .toLowerCase()
+    .split(/[\s+,/;、-]+/)
+    .filter(Boolean)
   if (!words.length) {
     return groups
   }
@@ -675,23 +720,35 @@ export const filterShortcuts = (groups: ShortcutGroup[], keyword: string): Short
     return (isKeyWord(word) ? row.keySearch : row.search).includes(word)
   }
   return groups
-    .map(group => ({ ...group, rows: group.rows.filter(row => words.every(word => matched(row, word))) }))
-    .filter(group => group.rows.length > 0)
+    .map((group) => ({
+      ...group,
+      rows: group.rows.filter((row) => words.every((word) => matched(row, word)))
+    }))
+    .filter((group) => group.rows.length > 0)
 }
 
 const CTRL_ALT = monaco.KeyMod.WinCtrl | monaco.KeyMod.Alt
 
 /** 浏览器占用 ⌘ 组合键时的替代键位：⌃⌥ 前缀（Windows/Linux 上是 Ctrl+Alt），浏览器基本不占用 */
 export const BROWSER_SAFE_KEYBINDINGS: monaco.editor.IKeybindingRule[] = [
-  { command: 'editor.action.addSelectionToNextFindMatch', keybinding: CTRL_ALT | monaco.KeyCode.KeyD },
+  {
+    command: 'editor.action.addSelectionToNextFindMatch',
+    keybinding: CTRL_ALT | monaco.KeyCode.KeyD
+  },
   {
     command: 'editor.action.moveSelectionToNextFindMatch',
     keybinding: CTRL_ALT | monaco.KeyMod.Shift | monaco.KeyCode.KeyD
   },
   { command: 'expandLineSelection', keybinding: CTRL_ALT | monaco.KeyCode.KeyL },
   { command: 'editor.action.formatSelection', keybinding: CTRL_ALT | monaco.KeyCode.KeyF },
-  { command: 'editor.foldAll', keybinding: CTRL_ALT | monaco.KeyMod.Shift | monaco.KeyCode.BracketLeft },
-  { command: 'editor.unfoldAll', keybinding: CTRL_ALT | monaco.KeyMod.Shift | monaco.KeyCode.BracketRight }
+  {
+    command: 'editor.foldAll',
+    keybinding: CTRL_ALT | monaco.KeyMod.Shift | monaco.KeyCode.BracketLeft
+  },
+  {
+    command: 'editor.unfoldAll',
+    keybinding: CTRL_ALT | monaco.KeyMod.Shift | monaco.KeyCode.BracketRight
+  }
 ]
 
 let browserSafeKeybindingsRegistered = false
@@ -709,9 +766,10 @@ export const registerBrowserSafeKeybindings = () => {
     label: TOGGLE_COLUMN_SELECTION_LABEL,
     precondition: 'editorTextFocus',
     keybindings: [CTRL_ALT | monaco.KeyCode.KeyC],
-    run: editor => editor.updateOptions({
-      columnSelection: !editor.getOption(monaco.editor.EditorOption.columnSelection)
-    })
+    run: (editor) =>
+      editor.updateOptions({
+        columnSelection: !editor.getOption(monaco.editor.EditorOption.columnSelection)
+      })
   })
   monaco.editor.addEditorAction({
     id: TOGGLE_WORD_WRAP,
@@ -719,8 +777,21 @@ export const registerBrowserSafeKeybindings = () => {
     precondition: 'editorTextFocus',
     keybindings: [CTRL_ALT | monaco.KeyCode.KeyW],
     // 只通知，真正改选项交给组件：差异编辑器里组件改的是一次作用两侧的 diffWordWrap
-    run: editor => {
-      editor.getContainerDomNode().dispatchEvent(new CustomEvent(WORD_WRAP_TOGGLE_EVENT, { bubbles: true }))
+    run: (editor) => {
+      editor
+        .getContainerDomNode()
+        .dispatchEvent(new CustomEvent(WORD_WRAP_TOGGLE_EVENT, { bubbles: true }))
+    }
+  })
+  monaco.editor.addEditorAction({
+    id: SAVE_PANE_SOURCE,
+    label: SAVE_PANE_SOURCE_LABEL,
+    precondition: 'editorTextFocus',
+    keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS],
+    run: (editor) => {
+      editor
+        .getContainerDomNode()
+        .dispatchEvent(new CustomEvent(SAVE_PANE_SOURCE_EVENT, { bubbles: true }))
     }
   })
 }

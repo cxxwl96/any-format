@@ -64,16 +64,32 @@ for (const [menuId, title] of [
   })
 }
 
-/** 登记一个差异编辑器的两侧实例，返回解绑 */
+/** 登记一个差异编辑器的两侧实例，返回解绑。换模型（如整文件替换内容）后自动按新 uri 重登记 */
 export const bindDiffAccept = (diffHost: monaco.editor.IStandaloneDiffEditor): (() => void) => {
   const original = diffHost.getOriginalEditor()
   const modified = diffHost.getModifiedEditor()
-  const originalUri = original.getModel()?.uri
-  const modifiedUri = modified.getModel()?.uri
-  if (!originalUri || !modifiedUri) {
-    return () => {}
+  let lastKey: string | null = null
+  const update = () => {
+    if (lastKey) {
+      pairs.delete(lastKey)
+      lastKey = null
+    }
+    const originalUri = original.getModel()?.uri
+    const modifiedUri = modified.getModel()?.uri
+    if (!originalUri || !modifiedUri) {
+      return
+    }
+    lastKey = pairKey(originalUri.toString(), modifiedUri.toString())
+    pairs.set(lastKey, { original, modified })
   }
-  const key = pairKey(originalUri.toString(), modifiedUri.toString())
-  pairs.set(key, { original, modified })
-  return () => pairs.delete(key)
+  update()
+  const unbind1 = original.onDidChangeModel(update)
+  const unbind2 = modified.onDidChangeModel(update)
+  return () => {
+    unbind1.dispose()
+    unbind2.dispose()
+    if (lastKey) {
+      pairs.delete(lastKey)
+    }
+  }
 }

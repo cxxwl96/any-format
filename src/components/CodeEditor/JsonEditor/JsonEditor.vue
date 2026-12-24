@@ -36,7 +36,17 @@ const props = defineProps({
     default: 'en'
   }
 })
-const emits = defineEmits(['change', 'focus', 'blur', 'event', 'update:modelValue', 'textSelectionChange', 'selectionChange', 'colorPicker', 'validationError'])
+const emits = defineEmits([
+  'change',
+  'focus',
+  'blur',
+  'event',
+  'update:modelValue',
+  'textSelectionChange',
+  'selectionChange',
+  'colorPicker',
+  'validationError'
+])
 
 const jsonEditorRef = ref()
 let editor: Nullable<JsonEditor>
@@ -83,7 +93,11 @@ function init() {
   const onModeChange = () => {
     expandAll()
   }
-  const onTextSelectionChange = (start: SelectionPosition, end: SelectionPosition, text: string) => {
+  const onTextSelectionChange = (
+    start: SelectionPosition,
+    end: SelectionPosition,
+    text: string
+  ) => {
     emits('textSelectionChange', editor, start, end, text)
   }
   const onSelectionChange = (start: SerializableNode, end: SerializableNode) => {
@@ -175,16 +189,20 @@ function setValue(value: any) {
   return typeof value === 'string' ? JSON.parse(value) : value
 }
 
-watch(() => props.modelValue, (val) => {
-  // 内容变化赋值
-  if (!internalChange) {
-    setEditorContent(parseValue(val))
-    nextTick(() => expandAll())
+watch(
+  () => props.modelValue,
+  (val) => {
+    // 内容变化赋值
+    if (!internalChange) {
+      setEditorContent(parseValue(val))
+      nextTick(() => expandAll())
+    }
+  },
+  {
+    immediate: true,
+    deep: true
   }
-}, {
-  immediate: true,
-  deep: true
-})
+)
 onMounted(() => {
   init()
 })
@@ -202,7 +220,7 @@ onUnmounted(() => {
 /* jsoneditor v10 把颜色写死在类名上（v9 的 jsoneditor-dark 随 Svelte 重写一起删了），暗色只能逐类覆盖。
    右键菜单和弹窗挂在 body 上，所以选择器一律从 :root 起，不吃组件作用域 */
 :root[data-theme='dark'] .jsoneditor {
-  color: rgba(255, 255, 255, 0.85);
+  color: var(--af-text);
 }
 
 :root[data-theme='dark'] div.jsoneditor-tree,
@@ -210,7 +228,7 @@ onUnmounted(() => {
 :root[data-theme='dark'] .jsoneditor-frame,
 :root[data-theme='dark'] div.jsoneditor.busy pre.jsoneditor-preview,
 :root[data-theme='dark'] .jsoneditor-modal .jsoneditor-transform-preview {
-  background-color: #141414;
+  background-color: #191a1c;
 }
 
 :root[data-theme='dark'] .jsoneditor-modal,
@@ -219,17 +237,17 @@ onUnmounted(() => {
 :root[data-theme='dark'] .selectr-selected,
 :root[data-theme='dark'] .selectr-options-container,
 :root[data-theme='dark'] .selectr-notice {
-  background-color: #1f1f1f;
+  background-color: #27282b;
 }
 
 /* 顶部工具条和整框是库的品牌蓝，深底上太跳，压成面板色/描边色 */
 :root[data-theme='dark'] .jsoneditor,
 :root[data-theme='dark'] .jsoneditor-menu {
-  border-color: #424242;
+  border-color: #393b40;
 }
 
 :root[data-theme='dark'] .jsoneditor-menu {
-  background-color: #2a2a2a;
+  background-color: #27282b;
 }
 
 :root[data-theme='dark'] .jsoneditor-contextmenu .jsoneditor-menu,
@@ -238,12 +256,12 @@ onUnmounted(() => {
 :root[data-theme='dark'] .jsoneditor-statusbar,
 :root[data-theme='dark'] .jsoneditor .autocomplete.dropdown,
 :root[data-theme='dark'] .jsoneditor-modal #query,
-:root[data-theme='dark'] .jsoneditor-modal input[type=search].selectr-input,
+:root[data-theme='dark'] .jsoneditor-modal input[type='search'].selectr-input,
 :root[data-theme='dark'] .selectr-selected,
 :root[data-theme='dark'] .selectr-options-container,
 :root[data-theme='dark'] .selectr-input,
 :root[data-theme='dark'] div.jsoneditor-empty {
-  border-color: #424242;
+  border-color: #393b40;
 }
 
 :root[data-theme='dark'] .jsoneditor-navigation-bar,
@@ -252,8 +270,8 @@ onUnmounted(() => {
 :root[data-theme='dark'] div.jsoneditor-tree div.jsoneditor-show-more,
 :root[data-theme='dark'] .jsoneditor-treepath.show-all,
 :root[data-theme='dark'] .jsoneditor-treepath .jsoneditor-treepath-show-all-btn {
-  background-color: #2a2a2a;
-  color: rgba(255, 255, 255, 0.45);
+  background-color: #27282b;
+  color: var(--af-text-secondary);
 }
 
 :root[data-theme='dark'] div.jsoneditor-tree div.jsoneditor-show-more a,
@@ -268,14 +286,14 @@ onUnmounted(() => {
 :root[data-theme='dark'] .jsoneditor-search input,
 :root[data-theme='dark'] .jsoneditor-contextmenu .jsoneditor-menu button,
 :root[data-theme='dark'] .jsoneditor .autocomplete.dropdown .item {
-  color: rgba(255, 255, 255, 0.85);
+  color: var(--af-text);
 }
 
 :root[data-theme='dark'] .jsoneditor-contextmenu .jsoneditor-menu button:focus,
 :root[data-theme='dark'] .jsoneditor .autocomplete.dropdown .item.hover,
 :root[data-theme='dark'] div.jsoneditor-tree button.jsoneditor-button:focus {
   background-color: rgba(255, 255, 255, 0.12);
-  outline-color: #424242;
+  outline-color: #393b40;
   color: #fff;
 }
 
@@ -317,45 +335,45 @@ onUnmounted(() => {
   background-color: rgba(255, 255, 255, 0.08);
 }
 
-/* 类型色整体提亮一档，深绿深红在 #141414 上几乎读不出来 */
+/* 类型色整体提亮一档，深绿深红在新深色底上几乎读不出来 */
 :root[data-theme='dark'] div.jsoneditor-value.jsoneditor-string,
 :root[data-theme='dark'] a.jsoneditor-value.jsoneditor-url {
-  color: #73d13d;
+  color: #6aab73;
 }
 
 :root[data-theme='dark'] div.jsoneditor-value.jsoneditor-number {
-  color: #ff7875;
+  color: #2aacb8;
 }
 
 :root[data-theme='dark'] div.jsoneditor-value.jsoneditor-boolean {
-  color: #ffa940;
+  color: #cf8e6d;
 }
 
 :root[data-theme='dark'] div.jsoneditor-value.jsoneditor-null {
-  color: #69b1ff;
+  color: #c77dbb;
 }
 
 :root[data-theme='dark'] div.jsoneditor-value.jsoneditor-color-value,
 :root[data-theme='dark'] div.jsoneditor-value.jsoneditor-invalid {
-  color: rgba(255, 255, 255, 0.85);
+  color: var(--af-text);
 }
 
 :root[data-theme='dark'] tr.jsoneditor-selected {
-  background-color: rgba(22, 104, 220, 0.35);
+  background-color: rgba(53, 116, 240, 0.35);
 }
 
 :root[data-theme='dark'] .jsoneditor-modal input[disabled] {
-  background-color: #3a3a3a;
-  color: rgba(255, 255, 255, 0.45);
+  background-color: #2b2d30;
+  color: var(--af-text-secondary);
 }
 
 :root[data-theme='dark'] .jsoneditor-modal a {
-  color: #69b1ff;
+  color: #548af7;
 }
 
 /* 弹窗容器由库内联成白底，常规覆盖压不住；按钮组保持库的浅灰+蓝色选中态不动 */
 :root[data-theme='dark'] .jsoneditor-modal {
-  background-color: #1f1f1f !important;
+  background-color: #27282b !important;
 }
 
 :root[data-theme='dark'] .jsoneditor-modal #query,
@@ -363,8 +381,8 @@ onUnmounted(() => {
 :root[data-theme='dark'] .jsoneditor-modal select,
 :root[data-theme='dark'] .jsoneditor-modal input[type='text'],
 :root[data-theme='dark'] .jsoneditor-modal input[type='search'] {
-  background-color: #141414;
-  color: rgba(255, 255, 255, 0.85);
+  background-color: #191a1c;
+  color: var(--af-text);
 }
 </style>
 

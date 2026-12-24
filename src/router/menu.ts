@@ -20,9 +20,9 @@ const menus: MenuItem[] = [
     component: () => import('@/views/xml/XmlFormat.vue'),
   },
   {
-    label: 'Code',
-    key: 'Code',
-    component: () => import('@/views/code/Code.vue')
+    label: 'Editor',
+    key: 'Editor',
+    component: () => import('@/views/editor/Editor.vue')
   },
   {
     label: 'Comparator',

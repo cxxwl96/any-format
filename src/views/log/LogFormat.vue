@@ -10,7 +10,7 @@ import AffixButtonGroup from '@/components/AffixButtonGroup.vue'
 import { message } from 'ant-design-vue'
 
 const data = useEditCache<EditCacheData>('LogFormat', {
-  mode: 'editor',
+  mode: 'edit',
   language: usedLang('kotlin'),
   value: '',
   modifiedValue: '',
@@ -36,6 +36,7 @@ function dblClickHandler(value: string, field: 'value' | 'modifiedValue' | 'merg
 
 <template>
   <MonacoEditor
+    :modes="['edit', 'diff']"
     v-model:mode="data.mode"
     v-model="data.value"
     v-model:modified-value="data.modifiedValue"
@@ -47,7 +48,7 @@ function dblClickHandler(value: string, field: 'value' | 'modifiedValue' | 'merg
     class="any-monaco-editor"
   >
     <template #title>
-      <div class="tip-font">Tip：双击格式化</div>
+      <div class="tip-font">Tip：双击编辑器格式化</div>
     </template>
   </MonacoEditor>
   <AffixButtonGroup>

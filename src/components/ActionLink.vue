@@ -10,6 +10,7 @@ const emits = defineEmits<{ (e: 'click'): void }>()
      @click="emits('click')"
      @keydown.enter="emits('click')"
      @keydown.space.prevent="emits('click')"
+     class="un-select"
   >
     <slot />
   </a>

@@ -1,25 +1,84 @@
 import * as monaco from 'monaco-editor/editor/editor.api'
-import { handleReadDragFileEvent } from '@/utils/Event'
 import editorWorker from 'monaco-editor/editor/editor.worker?worker'
 import jsonWorker from 'monaco-editor/language/json/json.worker?worker'
 import tsWorker from 'monaco-editor/language/typescript/ts.worker?worker'
 import { registerBrowserSafeKeybindings } from './shortcuts'
 import './monaco.css'
 
-export type Theme = 'vs' | 'vs-dark' | 'hc-light' | 'hc-black'
+export type Theme = 'vs' | 'islands-dark' | 'vs-dark' | 'hc-light' | 'hc-black'
 // 视图模式：单编辑器 / 双栏对比 / 三栏合并（中栏是合并结果）
-export type Mode = 'editor' | 'diff' | 'merge'
-// Monaco 独立版内置的 4 个主题（hc-* 是高对比），右下角状态条的“切换主题”用它
+export type Mode = 'edit' | 'diff' | 'merge'
+// 内容分栏的键：单编辑器只有 value，diff 有 value/modified，merge 额外有 result
+export type PaneKey = 'value' | 'modified' | 'result'
+// Monaco 独立版内置主题 + 自定义 Islands Dark（hc-* 是高对比），右下角状态条的"切换主题"用它
 export const THEMES: { value: Theme; label: string }[] = [
   { value: 'vs', label: '浅色' },
+  { value: 'islands-dark', label: 'Islands 深色' },
   { value: 'vs-dark', label: '深色' },
   { value: 'hc-light', label: '高对比浅色' },
   { value: 'hc-black', label: '高对比深色' }
 ]
-export const themeLabel = (theme: Theme) => THEMES.find((item) => item.value === theme)?.label || theme
-export const isDarkTheme = (theme: Theme) => theme === 'vs-dark' || theme === 'hc-black'
-// 全局深浅色设置映射到 Monaco 内置主题（高对比主题留给用户在状态条里手选）
-export const themeByDark = (dark: boolean): Theme => (dark ? 'vs-dark' : 'vs')
+export const themeLabel = (theme: Theme) =>
+  THEMES.find((item) => item.value === theme)?.label || theme
+export const isDarkTheme = (theme: Theme) =>
+  theme === 'islands-dark' || theme === 'vs-dark' || theme === 'hc-black'
+// 全局深浅色设置映射到 Monaco 主题（高对比主题留给用户在状态条里手选）
+export const themeByDark = (dark: boolean): Theme => (dark ? 'islands-dark' : 'vs')
+
+// IDEA Islands Dark（JetBrains 新 UI 深色）：岛屿表面 #191A1C、控件表面 #27282B、
+// 悬停 #2B2D30、正文 #BCBEC4；语法色取自 JetBrains Islands Dark 配色——
+// 关键字橙 #CF8E6D、字符串绿 #6AAB73、数字青 #2AACB8、函数蓝 #56A8F5、常量紫 #C77DBB、注释灰 #7A7E85
+monaco.editor.defineTheme('islands-dark', {
+  base: 'vs-dark',
+  inherit: true,
+  rules: [
+    { token: 'comment', foreground: '7a7e85' },
+    { token: 'comment.block.documentation', foreground: '5f826b', fontStyle: 'italic' },
+    { token: 'string', foreground: '6aab73' },
+    { token: 'regexp', foreground: '42c3d4' },
+    { token: 'number', foreground: '2aacb8' },
+    { token: 'constant.numeric', foreground: '2aacb8' },
+    { token: 'constant.character.escape', foreground: 'cf8e6d' },
+    { token: 'constant.language', foreground: 'cf8e6d' },
+    { token: 'keyword', foreground: 'cf8e6d' },
+    { token: 'storage.type', foreground: 'cf8e6d' },
+    { token: 'storage.modifier', foreground: 'cf8e6d' },
+    { token: 'keyword.operator', foreground: 'bcbec4' },
+    { token: 'entity.name.function', foreground: '56a8f5' },
+    { token: 'support.function', foreground: '56a8f5' },
+    { token: 'entity.name.type', foreground: 'bcbec4' },
+    { token: 'entity.name.tag', foreground: 'd5b778' },
+    { token: 'entity.other.attribute-name', foreground: 'bcbec4' },
+    { token: 'meta.decorator', foreground: 'b3ae60' },
+    { token: 'variable', foreground: 'bcbec4' },
+    { token: 'variable.other.constant', foreground: 'c77dbb', fontStyle: 'italic' },
+    { token: 'variable.other.property', foreground: 'c77dbb' },
+    { token: 'constant.other', foreground: 'c77dbb' }
+  ],
+  colors: {
+    'editor.background': '#191a1c',
+    'editor.foreground': '#bcbec4',
+    'editorLineNumber.foreground': '#4b5059',
+    'editorLineNumber.activeForeground': '#a1a3ab',
+    'editor.lineHighlightBackground': '#1f2024',
+    'editorCursor.foreground': '#ced0d6',
+    'editor.selectionBackground': '#373b39',
+    'editor.inactiveSelectionBackground': '#373b3960',
+    'editorWhitespace.foreground': '#6f737a',
+    'editorBracketMatch.background': '#43454a',
+    'editorBracketMatch.border': '#00000000',
+    'editorGutter.background': '#191a1c',
+    'minimap.background': '#191a1c',
+    'editorWidget.background': '#27282b',
+    'input.background': '#27282b',
+    'dropdown.background': '#27282b',
+    'scrollbarSlider.background': '#ffffff26',
+    'scrollbarSlider.hoverBackground': '#ffffff4d',
+    'scrollbarSlider.activeBackground': '#ffffff66',
+    'diffEditor.insertedTextBackground': '#5491592e',
+    'diffEditor.removedTextBackground': '#db5c5c2e'
+  }
+})
 // 语言清单不手抄：Monaco 0.53 起把 monaco-languages 并进了 VS Code 的语言定义，
 // coffee/protobuf/solidity/sophia 都改了 id，写死的快照只会在升级后静默退化成纯文本
 export type Language = string
@@ -58,9 +117,13 @@ export const warnUnknownLanguage = (lang: Language) => {
 
 // USED_LANGUAGES 是手抄的，语言 id 会随 Monaco 版本改名，导入时自检一次，别让清单悄悄失效
 if (import.meta.env.DEV) {
-  const drifted = USED_LANGUAGES.filter((lang) => !listLanguages().some((item) => item.value === lang))
+  const drifted = USED_LANGUAGES.filter(
+    (lang) => !listLanguages().some((item) => item.value === lang)
+  )
   if (drifted.length) {
-    console.warn(`[monaco] USED_LANGUAGES 中的「${drifted.join('、')}」当前未注册，需按新版语言 id 更正`)
+    console.warn(
+      `[monaco] USED_LANGUAGES 中的「${drifted.join('、')}」当前未注册，需按新版语言 id 更正`
+    )
   }
 }
 
@@ -71,7 +134,8 @@ export const defaultDiffOptions: monaco.editor.IStandaloneDiffEditorConstruction
   enableSplitViewResizing: true, // 允许调整“差异编辑器”拆分视图的大小Defaults to true.
   ignoreTrimWhitespace: false, // 忽略空白
   renderIndicators: true, // 为添加/删除的更改呈现+/-指示器.Defaults to true.
-  hideUnchangedRegions: { // 隐藏未变更区域
+  hideUnchangedRegions: {
+    // 隐藏未变更区域
     enabled: false,
     revealLineCount: 1,
     minimumLineCount: 1,
@@ -79,7 +143,7 @@ export const defaultDiffOptions: monaco.editor.IStandaloneDiffEditorConstruction
   },
   onlyShowAccessibleDiffViewer: false, //只显示差异审查模式。
   columnSelection: false, // 列选择模式，是否启用列编辑
-  placeholder: '粘贴文本或拖拽文件...',
+  placeholder: '粘贴文本、选择文件 或 拖拽文件到此处',
   find: {
     cursorMoveOnType: true
   },
@@ -148,28 +212,15 @@ export const initMonacoEnvironment = () => {
   registerBrowserSafeKeybindings()
 }
 
-// 拖拽文件到编辑器内
-export const dragFileInEditorHandler = (codeEditor: monaco.editor.IStandaloneCodeEditor) => {
-  const node = codeEditor.getDomNode()
-  node?.addEventListener('dragover', e => {
-    e.preventDefault() // 阻止默认行为
-    e.stopPropagation() // 阻止事件冒泡
-  })
-  node?.addEventListener('drop', e => {
-    e.preventDefault() // 阻止默认行为
-    e.stopPropagation() // 阻止事件冒泡
-    // 读取文件内容
-    handleReadDragFileEvent(e, value => replaceAllText(codeEditor, value as string))
-  })
-}
-
 // 整体替换内容（setValue 会清空撤销栈）
 export const replaceAllText = (codeEditor: monaco.editor.IStandaloneCodeEditor, text: string) => {
   const model = codeEditor.getModel()
   if (!model) {
     return
   }
-  codeEditor.executeEdits('replace', [{ range: model.getFullModelRange(), text, forceMoveMarkers: true }])
+  codeEditor.executeEdits('replace', [
+    { range: model.getFullModelRange(), text, forceMoveMarkers: true }
+  ])
 }
 
 /**
@@ -213,7 +264,10 @@ export type StatusBarOptions = {
 // 输入法组词中的回车/ESC 是候选框的按键，这时提交或销毁输入框，未上屏的组词会跟着焦点漏进编辑器
 const isComposing = (e: KeyboardEvent) => e.isComposing || e.keyCode === 229
 
-export const addCursorPositionWidget = (codeEditor: monaco.editor.IStandaloneCodeEditor, options: StatusBarOptions) => {
+export const addCursorPositionWidget = (
+  codeEditor: monaco.editor.IStandaloneCodeEditor,
+  options: StatusBarOptions
+) => {
   const node = document.createElement('div')
   node.className = 'a-monaco-cursor-position'
   const makeButton = (title: string) => {
@@ -249,7 +303,8 @@ export const addCursorPositionWidget = (codeEditor: monaco.editor.IStandaloneCod
     const theme = options.getTheme()
     node.dataset.theme = isDarkTheme(theme) ? 'dark' : 'light'
     jump.textContent = position ? `${position.lineNumber}:${position.column}` : '1:1'
-    const selectedLength = selection && !selection.isEmpty() ? model?.getValueInRange(selection).length || 0 : 0
+    const selectedLength =
+      selection && !selection.isEmpty() ? model?.getValueInRange(selection).length || 0 : 0
     count.textContent = `${selectedLength}/${model?.getValueLength() || 0}`
     langBtn.textContent = options.getLanguage()
     themeBtn.textContent = themeLabel(theme)
@@ -260,6 +315,8 @@ export const addCursorPositionWidget = (codeEditor: monaco.editor.IStandaloneCod
     } else if (!columnSelection && badge.isConnected) {
       badge.remove()
     }
+    // 顺带重算浮层可见性：换文件/换主题都会走到这里，宽度误锁 hidden 时就地自愈
+    scheduleVisibility()
   }
 
   const gotoPosition = (text: string) => {
@@ -269,7 +326,10 @@ export const addCursorPositionWidget = (codeEditor: monaco.editor.IStandaloneCod
       return
     }
     const lineNumber = Math.min(Math.max(Number(matched[1]), 1), model.getLineCount())
-    const column = Math.min(Math.max(Number(matched[2] || 1), 1), model.getLineMaxColumn(lineNumber))
+    const column = Math.min(
+      Math.max(Number(matched[2] || 1), 1),
+      model.getLineMaxColumn(lineNumber)
+    )
     codeEditor.setPosition({ lineNumber, column })
     // 必须用 revealPosition：revealLine 只处理纵向，跳到长行后半段时光标仍在屏幕外
     codeEditor.revealPositionInCenterIfOutsideViewport({ lineNumber, column })
@@ -312,14 +372,18 @@ export const addCursorPositionWidget = (codeEditor: monaco.editor.IStandaloneCod
     })
     input.addEventListener('blur', () => finish(true))
   })
-  langBtn.addEventListener('click', () => openLanguageMenu(langBtn, options.getLanguage(), (lang) => {
-    options.onPickLanguage(lang)
-    render()
-  }))
-  themeBtn.addEventListener('click', () => openThemeMenu(themeBtn, options.getTheme(), (theme) => {
-    options.onPickTheme(theme)
-    render()
-  }))
+  langBtn.addEventListener('click', () =>
+    openLanguageMenu(langBtn, options.getLanguage(), (lang) => {
+      options.onPickLanguage(lang)
+      render()
+    })
+  )
+  themeBtn.addEventListener('click', () =>
+    openThemeMenu(themeBtn, options.getTheme(), (theme) => {
+      options.onPickTheme(theme)
+      render()
+    })
+  )
 
   codeEditor.onDidChangeCursorPosition(render)
   codeEditor.onDidChangeCursorSelection(render)
@@ -330,17 +394,33 @@ export const addCursorPositionWidget = (codeEditor: monaco.editor.IStandaloneCod
       render()
     }
   })
-  render()
 
-  // 宿主过窄（如上下对比时左侧只剩行号栏）时隐藏浮层，避免溢出到相邻区域
+  // 宿主过窄（如上下对比时左侧只剩行号栏）时隐藏浮层，避免溢出到相邻区域。
+  // 测量走 rAF 且换模型/内容/光标都会重算：宽度误锁 hidden 时能就地自愈
   const host = codeEditor.getDomNode()
-  if (host) {
-    const observer = new ResizeObserver(() => {
-      node.style.visibility = host.clientWidth >= 200 ? '' : 'hidden'
-    })
-    observer.observe(host)
+  let visFrame = 0
+  const applyVisibility = () => {
+    visFrame = 0
+    // 换文件时 Monaco 会把内部编辑器 DOM 短暂摘下再挂回，此刻 clientWidth 恒为 0。
+    // 摘离期间测量会把 hidden 锁死，而重新挂回后宽度与摘除前相同，RO 因尺寸无变化
+    // 不会再投递，错误状态永远解不开——所以摘离期间直接跳过，保留原有可见状态
+    if (!host || !host.isConnected) {
+      return
+    }
     node.style.visibility = host.clientWidth >= 200 ? '' : 'hidden'
   }
+  const scheduleVisibility = () => {
+    if (!visFrame) {
+      visFrame = requestAnimationFrame(applyVisibility)
+    }
+  }
+  if (host) {
+    const observer = new ResizeObserver(scheduleVisibility)
+    observer.observe(host)
+    scheduleVisibility()
+  }
+
+  render()
 
   // 主题不在 Monaco 公开的 EditorOption 里，外部改了主题只能回来手动刷新
   return render
@@ -349,20 +429,33 @@ export const addCursorPositionWidget = (codeEditor: monaco.editor.IStandaloneCod
 // Monaco 的 placeholder 只能是纯文本，空内容提示改用自绘浮层，好挂可点击片段
 export type HintPart = { text: string; action?: (el: HTMLElement) => void }
 
-/** 把文案里出现的指定词换成可点击片段，其余保持纯文本 */
-export const linkifyHint = (text: string, label: string, action: (el: HTMLElement) => void): HintPart[] => {
-  const start = text.indexOf(label)
-  if (start < 0) {
-    return [{ text }]
+/** 把文案里出现的指定词依次换成可点击片段，其余保持纯文本 */
+export const linkifyHint = (
+  text: string,
+  labels: { label: string; action: (el: HTMLElement) => void }[]
+): HintPart[] => {
+  const split = (part: string, label: string, action: (el: HTMLElement) => void): HintPart[] => {
+    const start = part.indexOf(label)
+    if (start < 0) {
+      return [{ text: part }]
+    }
+    return [
+      { text: part.slice(0, start) },
+      { text: label, action },
+      { text: part.slice(start + label.length) }
+    ]
   }
-  return [
-    { text: text.slice(0, start) },
-    { text: label, action },
-    { text: text.slice(start + label.length) }
-  ].filter((part) => part.text)
+  let parts: HintPart[] = [{ text }]
+  for (const { label, action } of labels) {
+    parts = parts.flatMap((part) => (part.action ? [part] : split(part.text, label, action)))
+  }
+  return parts.filter((part) => part.text)
 }
 
-export const addEmptyHintWidget = (codeEditor: monaco.editor.IStandaloneCodeEditor, lines: HintPart[][]) => {
+export const addEmptyHintWidget = (
+  codeEditor: monaco.editor.IStandaloneCodeEditor,
+  lines: HintPart[][]
+) => {
   if (!lines.length) {
     return
   }
@@ -409,6 +502,8 @@ export const addEmptyHintWidget = (codeEditor: monaco.editor.IStandaloneCodeEdit
   }
   codeEditor.onDidLayoutChange(update)
   codeEditor.onDidChangeModelContent(update)
+  // 整体换模型（setModel）不走 content 事件，漏了会残留空内容提示
+  codeEditor.onDidChangeModel(update)
   update()
 }
 
@@ -426,7 +521,13 @@ type PickItem = { value: string; label?: string; keywords?: string }
  * @param onPick 选中回调
  * @param title 菜单种类，用于搜索框占位和无匹配文案
  */
-const openPickMenu = (anchor: HTMLElement, items: PickItem[], current: string, onPick: (value: string) => void, title: string) => {
+const openPickMenu = (
+  anchor: HTMLElement,
+  items: PickItem[],
+  current: string,
+  onPick: (value: string) => void,
+  title: string
+) => {
   const closeExisting = openMenus.get(anchor)
   if (closeExisting) {
     closeExisting()
@@ -522,8 +623,13 @@ const openPickMenu = (anchor: HTMLElement, items: PickItem[], current: string, o
     list.style.maxHeight = `${Math.max(40, base - overflow)}px`
   }
   const menuRect = menu.getBoundingClientRect()
-  const left = Math.min(Math.max(anchorRect.left - hostRect.left, 4), Math.max(4, hostRect.width - menuRect.width - 4))
-  const top = placeBelow ? anchorRect.bottom - hostRect.top + 4 : anchorRect.top - hostRect.top - menuRect.height - 4
+  const left = Math.min(
+    Math.max(anchorRect.left - hostRect.left, 4),
+    Math.max(4, hostRect.width - menuRect.width - 4)
+  )
+  const top = placeBelow
+    ? anchorRect.bottom - hostRect.top + 4
+    : anchorRect.top - hostRect.top - menuRect.height - 4
   menu.style.left = `${left}px`
   menu.style.top = `${Math.min(Math.max(4, top), Math.max(4, hostRect.height - menuRect.height - 4))}px`
   openMenus.set(anchor, close)
@@ -535,10 +641,18 @@ const openPickMenu = (anchor: HTMLElement, items: PickItem[], current: string, o
   }
 }
 
-export const openLanguageMenu = (anchor: HTMLElement, current: Language, onPick: (lang: Language) => void) => {
+export const openLanguageMenu = (
+  anchor: HTMLElement,
+  current: Language,
+  onPick: (lang: Language) => void
+) => {
   openPickMenu(anchor, listLanguages(), current, onPick, '语言')
 }
 
-export const openThemeMenu = (anchor: HTMLElement, current: Theme, onPick: (theme: Theme) => void) => {
+export const openThemeMenu = (
+  anchor: HTMLElement,
+  current: Theme,
+  onPick: (theme: Theme) => void
+) => {
   openPickMenu(anchor, THEMES, current, (value) => onPick(value as Theme), '主题')
 }

@@ -59,7 +59,7 @@ onMounted(() => {
 
 <template>
   <a-config-provider :theme="antTheme">
-    <div class="header" v-if="!activeMenu.hideHeader">
+    <div class="header un-select" v-if="!activeMenu.hideHeader">
       <div class="glitch text-3D neon" style="text-align: right">
         {{ activeMenu.label }}
       </div>
@@ -71,7 +71,7 @@ onMounted(() => {
         <component ref="componentRef" :is="activeComponent" />
       </a-spin>
     </div>
-    <div class="footer" v-if="!activeMenu.hideFooter">
+    <div class="footer un-select" v-if="!activeMenu.hideFooter">
       <p>CopyRight &copy; 2023 - {{ new Date().getFullYear() }} By cxxwl96 All Rights Reserved. 黔ICP备2023015771号</p>
       <p>PowerBy cxxwl96@sina.com</p>
     </div>

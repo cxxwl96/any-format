@@ -3,8 +3,8 @@ import { MonacoEditor } from '@/components/monaco'
 import { useEditCache, type EditCacheData } from '@/utils/CacheData'
 import { usedLang } from '@/components/monaco/data'
 
-const data = useEditCache<EditCacheData>('Code', {
-  mode: 'editor',
+const data = useEditCache<EditCacheData>('Editor', {
+  mode: 'edit',
   language: usedLang('kotlin'),
   value: '',
   modifiedValue: '',

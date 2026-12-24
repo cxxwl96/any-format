@@ -8,7 +8,7 @@ import AffixButtonGroup from '@/components/AffixButtonGroup.vue'
 import { useXMLUtil } from '@/views/xml/XmlFormat'
 
 const data = useEditCache<EditCacheData>('XmlFormat', {
-  mode: 'editor',
+  mode: 'edit',
   language: usedLang('xml'),
   value: '',
   modifiedValue: '',
@@ -43,7 +43,7 @@ const mergedUtil = useXMLUtil(mergedValue)
     class="any-monaco-editor"
   >
     <template #title>
-      <div class="tip-font">Tip：双击格式化</div>
+      <div class="tip-font">Tip：双击编辑器格式化</div>
     </template>
   </MonacoEditor>
   <a-row>

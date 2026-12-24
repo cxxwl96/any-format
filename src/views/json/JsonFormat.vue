@@ -17,7 +17,7 @@ type JsonFormatData = EditCacheData & {
 
 const data = useEditCache<JsonFormatData>('JsonFormat', {
   view: 'MonacoEditor',
-  mode: 'editor',
+  mode: 'edit',
   language: usedLang('json'),
   value: '',
   modifiedValue: '',
@@ -110,7 +110,7 @@ watch(
     class="any-monaco-editor"
   >
     <template #title>
-      <div class="tip-font">Tip：双击格式化</div>
+      <div class="tip-font">Tip：双击编辑器格式化</div>
     </template>
   </MonacoEditor>
   <JsonEditor v-if="data.view === 'JsonEditor'" v-model="value" mode="tree" />
@@ -121,11 +121,7 @@ watch(
         >格式化校验</a-button
         >
         <a-button @click="valueUtil.compress" size="small">压缩</a-button>
-        <a-dropdown-button
-          @click="valueUtil.deepDelEscape(true)"
-          size="small"
-          placement="topRight"
-        >
+        <a-dropdown-button @click="valueUtil.deepDelEscape(true)" size="small" placement="topRight">
           深度去除转义
           <template #overlay>
             <a-menu>
@@ -145,11 +141,7 @@ watch(
             </a-menu>
           </template>
         </a-dropdown-button>
-        <DataTransferButton
-          :value="value"
-          :type="'JSON'"
-          :toTypes="['XML', 'YAML', 'TypeScript']"
-        >
+        <DataTransferButton :value="value" :type="'JSON'" :toTypes="['XML', 'YAML', 'TypeScript']">
           <template #button="{ finish }">
             <a-menu-item
               @click="
