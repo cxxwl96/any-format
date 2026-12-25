@@ -7,8 +7,8 @@ import { useResponsive } from '@/utils/Responsive'
 import type { MenuItem } from '@/router/menu'
 
 // 抽屉宽度按手机屏定，不参与拖拽；展开宽度够放图标+文案，图标轨只留图标
-const DRAWER_WIDTH = 150
-const DEFAULT_WIDTH = 150
+const DRAWER_WIDTH = 160
+const DEFAULT_WIDTH = 160
 const RAIL_WIDTH = 56
 const MAX_WIDTH = 360
 // 拖拽档距统一取 15px：离图标轨右边界只剩 15px 才收起，从图标轨拖出也要多走 15px 才展开，
