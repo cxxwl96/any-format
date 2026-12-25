@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { JsonEditor } from '@/components/CodeEditor'
-import { ref, toRef, watch } from 'vue'
-import { useEditCache, type EditCacheData } from '@/utils/CacheData'
+import { computed, ref, toRef, watch } from 'vue'
+import { useEditCache, type EditCacheData } from '@/utils/CacheData.ts'
 import { MonacoEditor } from '@/components/monaco'
-import { usedLang } from '@/components/monaco/data'
+import { usedLang } from '@/components/monaco/data.ts'
 import DataTransferButton from '@/components/DataTransfer/DataTransferButton.vue'
 import AffixButtonGroup from '@/components/AffixButtonGroup.vue'
-import { type ClearOption, useJSONUtil } from '@/views/json/JsonFormat'
+import { type ClearOption, useJSONUtil } from '@/views/formatter/json/JsonFormat.ts'
 import { message } from 'ant-design-vue'
-import JsonPath from '@/views/json/JsonPath.vue'
+import JsonPath from '@/views/formatter/json/JsonPath.vue'
 
 type JsonFormatData = EditCacheData & {
   // view 是本页私有字段：Monaco 文本视图 / JsonEditor 树视图
@@ -26,9 +26,22 @@ const data = useEditCache<JsonFormatData>('JsonFormat', {
 const value = toRef(data, 'value')
 const modifiedValue = toRef(data, 'modifiedValue')
 const mergedValue = toRef(data, 'mergedValue')
+// 按钮组列宽：992 以下每组整行堆叠，并排时一栏只有三百多 px（手机连 120 都不到），
+// 9 个按钮会堆成 9 行还撑破列宽；992 以上才按模式并排。
+// 顺序跟三栏的视觉顺序一致（左 value / 中 merged / 右 modified），diff 没有中栏所以第 2 组让位给 modified
+const cols = computed(() => {
+  const spans = data.mode === 'edit' ? [24, 0, 0] : data.mode === 'diff' ? [12, 0, 12] : [8, 8, 8]
+  return spans.map((span) => ({
+    span,
+    xs: span ? 24 : 0,
+    sm: span ? 24 : 0,
+    md: span ? 24 : 0,
+    lg: span
+  }))
+})
 const clearData = ref<{
   open: boolean
-  operateType: 'value' | 'modified' | null
+  operateType: 'value' | 'modified' | 'merged' | null
   options: ClearOption[]
 }>({
   open: false,
@@ -60,6 +73,30 @@ const clearData = ref<{
 const valueUtil = useJSONUtil(value)
 const modifiedUtil = useJSONUtil(modifiedValue)
 const mergedUtil = useJSONUtil(mergedValue)
+// 三组按钮按视觉栏序排（左 value / 中 merged / 右 modified），下标与 cols 一一对应
+const groups = computed(() => [
+  {
+    name: 'value',
+    util: valueUtil,
+    text: data.value,
+    clearKey: 'value' as const,
+    viewToggle: true
+  },
+  {
+    name: 'merged',
+    util: mergedUtil,
+    text: data.mergedValue ?? '',
+    clearKey: 'merged' as const,
+    viewToggle: false
+  },
+  {
+    name: 'modified',
+    util: modifiedUtil,
+    text: data.modifiedValue ?? '',
+    clearKey: 'modified' as const,
+    viewToggle: false
+  }
+])
 
 const clearJson = () => {
   // option校验
@@ -74,6 +111,8 @@ const clearJson = () => {
     valueUtil.clearJson(clearData.value.options)
   } else if (operateType === 'modified') {
     modifiedUtil.clearJson(clearData.value.options)
+  } else if (operateType === 'merged') {
+    mergedUtil.clearJson(clearData.value.options)
   }
   clearData.value.open = false
   clearData.value.operateType = null
@@ -115,93 +154,38 @@ watch(
   </MonacoEditor>
   <JsonEditor v-if="data.view === 'JsonEditor'" v-model="value" mode="tree" />
   <a-row>
-    <a-col :span="data.mode === 'diff' ? 12 : 24">
+    <a-col v-for="(group, i) in groups" :key="group.name" v-bind="cols[i]">
       <AffixButtonGroup>
-        <a-button type="primary" @click="valueUtil.formatValidate()" size="small"
+        <a-button type="primary" @click="group.util.formatValidate()" size="small"
         >格式化校验</a-button
         >
-        <a-button @click="valueUtil.compress" size="small">压缩</a-button>
-        <a-dropdown-button @click="valueUtil.deepDelEscape(true)" size="small" placement="topRight">
-          深度去除转义
-          <template #overlay>
-            <a-menu>
-              <a-menu-item key="1" @click="valueUtil.deepDelEscape(false)">
-                不加 [@String]
-              </a-menu-item>
-            </a-menu>
-          </template>
-        </a-dropdown-button>
-        <a-button @click="valueUtil.delEscape" size="small">去除转义</a-button>
-        <a-button @click="valueUtil.escape" size="small">转义</a-button>
-        <a-dropdown-button @click="valueUtil.fieldSort(true)" size="small" placement="topRight">
-          字段升序
-          <template #overlay>
-            <a-menu>
-              <a-menu-item key="1" @click="valueUtil.fieldSort(false)"> 字段降序 </a-menu-item>
-            </a-menu>
-          </template>
-        </a-dropdown-button>
-        <DataTransferButton :value="value" :type="'JSON'" :toTypes="['XML', 'YAML', 'TypeScript']">
-          <template #button="{ finish }">
-            <a-menu-item
-              @click="
-                () => {
-                  const result = valueUtil.toGetParams()
-                  if (!result.error) {
-                    finish(result.value, 'plaintext')
-                  }
-                }
-              "
-            >转GET请求字符串
-            </a-menu-item>
-          </template>
-        </DataTransferButton>
-        <a-button @click="clearData.operateType = 'value'" size="small">JSON清理</a-button>
-        <json-path :data="value" />
-        <a-divider type="vertical" v-if="data.mode !== 'diff'" />
-        <a-button
-          v-if="data.mode !== 'diff'"
-          @click="data.view = data.view === 'JsonEditor' ? 'MonacoEditor' : 'JsonEditor'"
-          type="primary"
-          ghost
-          size="small"
-        >
-          切换视图
-        </a-button>
-      </AffixButtonGroup>
-    </a-col>
-    <a-col :span="data.mode === 'diff' ? 12 : 0" align="right">
-      <AffixButtonGroup>
-        <a-button type="primary" @click="modifiedUtil.formatValidate()" size="small"
-        >格式化校验</a-button
-        >
-        <a-button @click="modifiedUtil.compress" size="small">压缩</a-button>
+        <a-button @click="group.util.compress" size="small">压缩</a-button>
         <a-dropdown-button
-          @click="modifiedUtil.deepDelEscape(true)"
+          @click="group.util.deepDelEscape(true)"
           size="small"
           placement="topRight"
         >
           深度去除转义
           <template #overlay>
             <a-menu>
-              <a-menu-item key="1" @click="modifiedUtil.deepDelEscape(false)">
+              <a-menu-item key="1" @click="group.util.deepDelEscape(false)">
                 不加 [@String]
               </a-menu-item>
             </a-menu>
           </template>
         </a-dropdown-button>
-        <a-button @click="modifiedUtil.delEscape" size="small">去除转义</a-button>
-        <a-button @click="modifiedUtil.escape" size="small">转义</a-button>
-        <a-dropdown-button @click="modifiedUtil.fieldSort(true)" size="small" placement="topRight">
+        <a-button @click="group.util.delEscape" size="small">去除转义</a-button>
+        <a-button @click="group.util.escape" size="small">转义</a-button>
+        <a-dropdown-button @click="group.util.fieldSort(true)" size="small" placement="topRight">
           字段升序
           <template #overlay>
             <a-menu>
-              <a-menu-item key="1" @click="modifiedUtil.fieldSort(false)"> 字段降序 </a-menu-item>
+              <a-menu-item key="1" @click="group.util.fieldSort(false)"> 字段降序 </a-menu-item>
             </a-menu>
           </template>
         </a-dropdown-button>
         <DataTransferButton
-          :value="modifiedValue"
+          :value="group.text"
           :type="'JSON'"
           :toTypes="['XML', 'YAML', 'TypeScript']"
         >
@@ -209,7 +193,7 @@ watch(
             <a-menu-item
               @click="
                 () => {
-                  const result = modifiedUtil.toGetParams()
+                  const result = group.util.toGetParams()
                   if (!result.error) {
                     finish(result.value, 'plaintext')
                   }
@@ -219,8 +203,18 @@ watch(
             </a-menu-item>
           </template>
         </DataTransferButton>
-        <a-button @click="clearData.operateType = 'modified'" size="small">JSON清理</a-button>
-        <json-path :data="modifiedValue" />
+        <a-button @click="clearData.operateType = group.clearKey" size="small">JSON清理</a-button>
+        <json-path :data="group.text" />
+        <a-divider type="vertical" v-if="group.viewToggle && data.mode === 'edit'" />
+        <a-button
+          v-if="group.viewToggle && data.mode === 'edit'"
+          @click="data.view = data.view === 'JsonEditor' ? 'MonacoEditor' : 'JsonEditor'"
+          type="primary"
+          ghost
+          size="small"
+        >
+          切换视图
+        </a-button>
       </AffixButtonGroup>
     </a-col>
   </a-row>

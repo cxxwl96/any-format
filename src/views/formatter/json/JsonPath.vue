@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { message } from 'ant-design-vue'
-import { useJSONUtil } from '@/views/json/JsonFormat'
+import { useJSONUtil } from '@/views/formatter/json/JsonFormat.ts'
 import jsonpath from 'jsonpath'
 import { MonacoEditor } from '@/components/monaco'
-import { usedLang } from '@/components/monaco/data'
-import { isArray } from '@/utils/is'
-import { Assert } from '@/utils/Assert'
+import { usedLang } from '@/components/monaco/data.ts'
+import { isArray } from '@/utils/is.ts'
+import { Assert } from '@/utils/Assert.ts'
 import { Icon } from '@/components/icon'
 import ActionLink from '@/components/ActionLink.vue'
 

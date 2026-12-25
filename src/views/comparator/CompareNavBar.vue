@@ -27,7 +27,7 @@ const onModeChange = (value: string | number) => {
 </script>
 
 <template>
-  <a-space :size="10" style="width: 100%">
+  <a-space :size="10" wrap style="width: 100%; margin-bottom: unset">
     <a-button @click="backHome()" type="link">
       <icon icon="ant-design:rollback-outlined" />
       <span class="compare-nav-back">返回</span>
@@ -43,6 +43,19 @@ const onModeChange = (value: string | number) => {
 </template>
 
 <style scoped>
+@media (max-width: 575.98px) {
+  /* Space 的 .ant-space-item 是内容宽，segmented 的 max-width:100% 相对它解析等于没写，
+     整条导航会把页面撑出横向滚动；允许收缩后它才落到行宽并自己横滑 */
+  :deep(.ant-space-item) {
+    min-width: 0;
+  }
+
+  .compare-nav-modes {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+}
+
 .compare-nav-back {
   margin-left: 4px;
 }
@@ -50,9 +63,5 @@ const onModeChange = (value: string | number) => {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-}
-.compare-nav-modes :deep(.ant-segmented-item-selected),
-.compare-nav-modes :deep(.ant-segmented-item-selected .ant-segmented-item-label) {
-  color: var(--af-primary);
 }
 </style>

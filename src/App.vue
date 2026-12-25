@@ -1,33 +1,35 @@
 <script setup lang="ts">
-import { type Component, defineAsyncComponent, onMounted, ref } from 'vue'
+import { type Component, onMounted, ref, shallowRef } from 'vue'
 import { menus } from '@/router/menu'
+import type { MenuItem } from '@/router/menu'
 import { useLocal, useLocalCache, useSessionCache } from '@/utils/CacheData'
-import DragableMenu from '@/components/DragableMenu/DragableMenu.vue'
-import type { MenuItem } from '@/components/DragableMenu'
+import { siderDrawerOpen, useResponsive } from '@/utils/Responsive'
+import AppSider from '@/components/layout/AppSider.vue'
+import SiderTrigger from '@/components/layout/SiderTrigger.vue'
+import { defineAsyncView } from 'src/components/AsyncView'
 import PackageJson from '../package.json'
 import { getEnv } from '@/data/env'
 import { antTheme } from '@/views/setting/appSetting'
 
 const activeMenu = ref<MenuItem>(menus[0])
-let activeComponent: Component
+const activeComponent = shallowRef<Component>()
 const componentRef = ref()
-const spinning = ref(false)
+const { mobile } = useResponsive()
 
 /**
  * 更新激活菜单
  */
 const updateActiveMenu = () => {
-  spinning.value = true
   const currentPath = window.location.hash?.slice(2) || menus[0].key
-  activeMenu.value = menus.find(menu => menu.key.toLowerCase() === currentPath.toLowerCase()) || {
+  activeMenu.value = menus.find((menu) => menu.key.toLowerCase() === currentPath.toLowerCase()) || {
     label: 'NotFound',
     key: 'NotFound',
     component: () => import('@/components/pages/NotFound.vue')
   }
-  activeComponent = defineAsyncComponent(() => {
+  activeComponent.value = defineAsyncView(() => {
     return activeMenu.value.component().catch(() => {
       return { template: '<div>加载组件失败</div>' }
-    }).finally(() => spinning.value = false)
+    })
   })
   // 设置标题
   document.title = `${activeMenu.value.label} - ${getEnv('VITE_APP_NAME')}`
@@ -59,24 +61,140 @@ onMounted(() => {
 
 <template>
   <a-config-provider :theme="antTheme">
-    <div class="header un-select" v-if="!activeMenu.hideHeader">
-      <div class="glitch text-3D neon" style="text-align: right">
-        {{ activeMenu.label }}
-      </div>
-      <div class="bottom-border-line" />
-    </div>
-    <DragableMenu :menuItems="menus" :activeKey="activeMenu.key" />
-    <div :class="{ content: true, 'content-padding': !activeMenu.fullContent }">
-      <a-spin :spinning="spinning">
-        <component ref="componentRef" :is="activeComponent" />
-      </a-spin>
-    </div>
-    <div class="footer un-select" v-if="!activeMenu.hideFooter">
-      <p>CopyRight &copy; 2023 - {{ new Date().getFullYear() }} By cxxwl96 All Rights Reserved. 黔ICP备2023015771号</p>
-      <p>PowerBy cxxwl96@sina.com</p>
-    </div>
+    <a-layout class="app-layout">
+      <AppSider v-model:open="siderDrawerOpen" :menus="menus" :active-key="activeMenu.key" />
+      <a-layout class="app-main">
+        <a-layout-header class="app-header un-select" v-if="!activeMenu.hideHeader">
+          <SiderTrigger v-if="mobile" class="app-header-trigger" @click="siderDrawerOpen = true" />
+          <div class="app-header-title glitch text-3D neon">{{ activeMenu.label }}</div>
+          <div class="app-header-bottom-border-line" />
+        </a-layout-header>
+        <!-- 无页头的页面（如画板）没有地方放汉堡，只能浮在内容角上 -->
+        <SiderTrigger
+          v-else-if="mobile"
+          class="app-float-trigger un-select"
+          @click="siderDrawerOpen = true"
+        />
+        <a-layout-content
+          :class="{ 'app-content': true, 'app-content-padding': !activeMenu.fullContent }"
+        >
+          <component ref="componentRef" :is="activeComponent" />
+        </a-layout-content>
+        <a-layout-footer class="app-footer un-select" v-if="!activeMenu.hideFooter">
+          <p>
+            CopyRight &copy; 2023 - {{ new Date().getFullYear() }} By cxxwl96 All Rights Reserved.
+            黔ICP备2023015771号
+          </p>
+          <p>PowerBy cxxwl96@sina.com</p>
+        </a-layout-footer>
+      </a-layout>
+    </a-layout>
     <a-back-top />
   </a-config-provider>
 </template>
 
-<style scoped></style>
+<style scoped lang="scss">
+body {
+  background-color: var(--af-bg);
+  color: var(--af-text);
+}
+
+/* 侧栏与内容共页，layout 自己那套 colorBgLayout 会比 --af-bg 更灰，交回自有令牌 */
+.app-layout {
+  min-height: 100vh;
+  background: var(--af-bg);
+}
+.app-main {
+  background-color: var(--af-bg);
+}
+
+.app-header {
+  /* 页头钉住：长页面滚下去也随时知道自己在哪个工具，且汉堡不会跟着滚走 */
+  position: sticky;
+  top: 0;
+  z-index: 19;
+  background-color: var(--af-bg);
+  padding: unset;
+  height: unset;
+  /* 标题的 glitch 每 2s 把盒子里推 2px、再左跳 3px，而标题盒正好铺满内容区宽，
+     于是文档多出 1~2px 横向溢出。用 clip 而不是 hidden：hidden 会把 overflow-y 一起变成 auto，
+     标题下方那条装饰线（bottom:-1px + box-shadow）就被裁掉了 */
+  overflow-x: clip;
+}
+
+/* 汉堡绝对定位在页头里，不进常规流：标题下方那条装饰线靠兄弟节点撑满整行，
+   页头改成 flex 会把它挤到标题右边、线也就断了 */
+.app-header-trigger {
+  position: absolute;
+  left: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.app-float-trigger {
+  position: fixed;
+  top: 12px;
+  inset-inline-end: 12px;
+  z-index: 20;
+  background: var(--af-surface);
+  border: 1px solid var(--af-border);
+}
+
+.app-header > .app-header-title {
+  font-family: 'Arial Black', 'sans-serif';
+  line-height: 55px;
+  font-size: 1.5rem;
+  font-weight: bold;
+  color: var(--af-title);
+  padding: 0 20px;
+}
+.app-header > .app-header-bottom-border-line {
+  position: relative;
+}
+.app-header > .app-header-bottom-border-line::before,
+.app-header > .app-header-bottom-border-line::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: -1px;
+  width: 100%;
+  height: 1px;
+  background-color: #4a5568;
+}
+.app-header > .app-header-bottom-border-line::after {
+  box-shadow: 0 2px 0 #4a5568;
+  transform: translateY(1px);
+}
+.app-content {
+  font-size: 14px;
+  font-family: sans-serif;
+  line-height: 1.15;
+}
+.app-content-padding {
+  padding: 10px 20px;
+}
+.app-footer {
+  padding: 24px;
+  margin-top: 24px;
+  background: transparent;
+  border-top: 1px solid var(--af-divider);
+  color: var(--af-text-secondary);
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+/* 手机宽度（同 utils/Responsive.ts 的 mobile 断点）：页头压扁、留白收紧，把高度让给内容 */
+@media (max-width: 575.98px) {
+  .app-header > .app-header-title {
+    line-height: 44px;
+    font-size: 1.25rem;
+    padding: 0 12px 0 48px;
+  }
+  .app-content-padding {
+    padding: 8px 12px;
+  }
+  .app-footer {
+    padding: 16px 12px;
+    margin-top: 16px;
+  }
+}
+</style>

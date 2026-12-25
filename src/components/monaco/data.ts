@@ -5,80 +5,24 @@ import tsWorker from 'monaco-editor/language/typescript/ts.worker?worker'
 import { registerBrowserSafeKeybindings } from './shortcuts'
 import './monaco.css'
 
-export type Theme = 'vs' | 'islands-dark' | 'vs-dark' | 'hc-light' | 'hc-black'
+export type Theme = 'vs' | 'vs-dark' | 'hc-light' | 'hc-black'
 // 视图模式：单编辑器 / 双栏对比 / 三栏合并（中栏是合并结果）
 export type Mode = 'edit' | 'diff' | 'merge'
 // 内容分栏的键：单编辑器只有 value，diff 有 value/modified，merge 额外有 result
 export type PaneKey = 'value' | 'modified' | 'result'
-// Monaco 独立版内置主题 + 自定义 Islands Dark（hc-* 是高对比），右下角状态条的"切换主题"用它
+// Monaco 独立版内置主题（hc-* 是高对比），右下角状态条的"切换主题"用它
 export const THEMES: { value: Theme; label: string }[] = [
   { value: 'vs', label: '浅色' },
-  { value: 'islands-dark', label: 'Islands 深色' },
   { value: 'vs-dark', label: '深色' },
   { value: 'hc-light', label: '高对比浅色' },
   { value: 'hc-black', label: '高对比深色' }
 ]
 export const themeLabel = (theme: Theme) =>
   THEMES.find((item) => item.value === theme)?.label || theme
-export const isDarkTheme = (theme: Theme) =>
-  theme === 'islands-dark' || theme === 'vs-dark' || theme === 'hc-black'
+export const isDarkTheme = (theme: Theme) => theme === 'vs-dark' || theme === 'hc-black'
 // 全局深浅色设置映射到 Monaco 主题（高对比主题留给用户在状态条里手选）
-export const themeByDark = (dark: boolean): Theme => (dark ? 'islands-dark' : 'vs')
+export const themeByDark = (dark: boolean): Theme => (dark ? 'vs-dark' : 'vs')
 
-// IDEA Islands Dark（JetBrains 新 UI 深色）：岛屿表面 #191A1C、控件表面 #27282B、
-// 悬停 #2B2D30、正文 #BCBEC4；语法色取自 JetBrains Islands Dark 配色——
-// 关键字橙 #CF8E6D、字符串绿 #6AAB73、数字青 #2AACB8、函数蓝 #56A8F5、常量紫 #C77DBB、注释灰 #7A7E85
-monaco.editor.defineTheme('islands-dark', {
-  base: 'vs-dark',
-  inherit: true,
-  rules: [
-    { token: 'comment', foreground: '7a7e85' },
-    { token: 'comment.block.documentation', foreground: '5f826b', fontStyle: 'italic' },
-    { token: 'string', foreground: '6aab73' },
-    { token: 'regexp', foreground: '42c3d4' },
-    { token: 'number', foreground: '2aacb8' },
-    { token: 'constant.numeric', foreground: '2aacb8' },
-    { token: 'constant.character.escape', foreground: 'cf8e6d' },
-    { token: 'constant.language', foreground: 'cf8e6d' },
-    { token: 'keyword', foreground: 'cf8e6d' },
-    { token: 'storage.type', foreground: 'cf8e6d' },
-    { token: 'storage.modifier', foreground: 'cf8e6d' },
-    { token: 'keyword.operator', foreground: 'bcbec4' },
-    { token: 'entity.name.function', foreground: '56a8f5' },
-    { token: 'support.function', foreground: '56a8f5' },
-    { token: 'entity.name.type', foreground: 'bcbec4' },
-    { token: 'entity.name.tag', foreground: 'd5b778' },
-    { token: 'entity.other.attribute-name', foreground: 'bcbec4' },
-    { token: 'meta.decorator', foreground: 'b3ae60' },
-    { token: 'variable', foreground: 'bcbec4' },
-    { token: 'variable.other.constant', foreground: 'c77dbb', fontStyle: 'italic' },
-    { token: 'variable.other.property', foreground: 'c77dbb' },
-    { token: 'constant.other', foreground: 'c77dbb' }
-  ],
-  colors: {
-    'editor.background': '#191a1c',
-    'editor.foreground': '#bcbec4',
-    'editorLineNumber.foreground': '#4b5059',
-    'editorLineNumber.activeForeground': '#a1a3ab',
-    'editor.lineHighlightBackground': '#1f2024',
-    'editorCursor.foreground': '#ced0d6',
-    'editor.selectionBackground': '#373b39',
-    'editor.inactiveSelectionBackground': '#373b3960',
-    'editorWhitespace.foreground': '#6f737a',
-    'editorBracketMatch.background': '#43454a',
-    'editorBracketMatch.border': '#00000000',
-    'editorGutter.background': '#191a1c',
-    'minimap.background': '#191a1c',
-    'editorWidget.background': '#27282b',
-    'input.background': '#27282b',
-    'dropdown.background': '#27282b',
-    'scrollbarSlider.background': '#ffffff26',
-    'scrollbarSlider.hoverBackground': '#ffffff4d',
-    'scrollbarSlider.activeBackground': '#ffffff66',
-    'diffEditor.insertedTextBackground': '#5491592e',
-    'diffEditor.removedTextBackground': '#db5c5c2e'
-  }
-})
 // 语言清单不手抄：Monaco 0.53 起把 monaco-languages 并进了 VS Code 的语言定义，
 // coffee/protobuf/solidity/sophia 都改了 id，写死的快照只会在升级后静默退化成纯文本
 export type Language = string

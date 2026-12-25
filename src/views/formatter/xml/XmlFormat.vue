@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, toRef } from 'vue'
-import { useEditCache, type EditCacheData } from '@/utils/CacheData'
+import { useEditCache, type EditCacheData } from '@/utils/CacheData.ts'
 import { MonacoEditor } from '@/components/monaco'
-import { usedLang } from '@/components/monaco/data'
+import { usedLang } from '@/components/monaco/data.ts'
 import DataTransferButton from '@/components/DataTransfer/DataTransferButton.vue'
 import AffixButtonGroup from '@/components/AffixButtonGroup.vue'
-import { useXMLUtil } from '@/views/xml/XmlFormat'
+import { useXMLUtil } from '@/views/formatter/xml/XmlFormat.ts'
 
 const data = useEditCache<EditCacheData>('XmlFormat', {
   mode: 'edit',
@@ -24,10 +24,28 @@ const mergedValue = computed({
   get: () => data.mergedValue ?? '',
   set: (v) => (data.mergedValue = v)
 })
+// 按钮组列宽：992 以下每组整行堆叠，并排时一栏只有三百多 px，节点排序加转换按钮会堆好几行。
+// 顺序跟三栏的视觉顺序一致（左 value / 中 merged / 右 modified），diff 没有中栏所以第 2 组让位给 modified
+const cols = computed(() => {
+  const spans = data.mode === 'edit' ? [24, 0, 0] : data.mode === 'diff' ? [12, 0, 12] : [8, 8, 8]
+  return spans.map((span) => ({
+    span,
+    xs: span ? 24 : 0,
+    sm: span ? 24 : 0,
+    md: span ? 24 : 0,
+    lg: span
+  }))
+})
 
 const valueUtil = useXMLUtil(value)
 const modifiedUtil = useXMLUtil(modifiedValue)
 const mergedUtil = useXMLUtil(mergedValue)
+// 三组按钮按视觉栏序排（左 value / 中 merged / 右 modified），下标与 cols 一一对应
+const groups = computed(() => [
+  { name: 'value', util: valueUtil, text: data.value },
+  { name: 'merged', util: mergedUtil, text: data.mergedValue ?? '' },
+  { name: 'modified', util: modifiedUtil, text: data.modifiedValue ?? '' }
+])
 </script>
 
 <template>
@@ -47,34 +65,19 @@ const mergedUtil = useXMLUtil(mergedValue)
     </template>
   </MonacoEditor>
   <a-row>
-    <a-col :span="data.mode === 'diff' ? 12 : 24">
+    <a-col v-for="(group, i) in groups" :key="group.name" v-bind="cols[i]">
       <AffixButtonGroup>
-        <a-button type="primary" @click="valueUtil.format" size="small">格式化</a-button>
-        <a-button @click="valueUtil.compress" size="small">压缩</a-button>
-        <a-dropdown-button @click="valueUtil.sort(true)" size="small" placement="topRight">
+        <a-button type="primary" @click="group.util.format" size="small">格式化</a-button>
+        <a-button @click="group.util.compress" size="small">压缩</a-button>
+        <a-dropdown-button @click="group.util.sort(true)" size="small" placement="topRight">
           节点升序
           <template #overlay>
             <a-menu>
-              <a-menu-item key="1" @click="valueUtil.sort(false)"> 节点降序 </a-menu-item>
+              <a-menu-item key="1" @click="group.util.sort(false)"> 节点降序 </a-menu-item>
             </a-menu>
           </template>
         </a-dropdown-button>
-        <DataTransferButton :value="value" :type="'XML'" :toTypes="['JSON', 'YAML']" />
-      </AffixButtonGroup>
-    </a-col>
-    <a-col :span="data.mode === 'diff' ? 12 : 0" align="right">
-      <AffixButtonGroup>
-        <a-button type="primary" @click="modifiedUtil.format" size="small">格式化</a-button>
-        <a-button @click="modifiedUtil.compress" size="small">压缩</a-button>
-        <a-dropdown-button @click="modifiedUtil.sort(true)" size="small" placement="topRight">
-          节点升序
-          <template #overlay>
-            <a-menu>
-              <a-menu-item key="1" @click="modifiedUtil.sort(false)"> 节点降序 </a-menu-item>
-            </a-menu>
-          </template>
-        </a-dropdown-button>
-        <DataTransferButton :value="modifiedValue" :type="'XML'" :toTypes="['JSON', 'YAML']" />
+        <DataTransferButton :value="group.text" :type="'XML'" :toTypes="['JSON', 'YAML']" />
       </AffixButtonGroup>
     </a-col>
   </a-row>

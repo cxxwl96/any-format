@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { StrUtil } from '@/utils/StrUtil'
+import { StrUtil } from '@/utils/StrUtil.ts'
 
 export interface AnyFormatConfig {
   openCloseChars: { open: string; close: string }[];

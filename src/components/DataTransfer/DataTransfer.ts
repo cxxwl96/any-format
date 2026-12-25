@@ -4,7 +4,7 @@ import x2js from 'x2js'
 import jsToInterface from 'js-to-interface'
 import type { Language } from '@/components/monaco/data.ts'
 import { isJsonString } from '@/utils/is.ts'
-import { escapeControlChars, useJSONUtil } from '@/views/json/JsonFormat.ts'
+import { escapeControlChars, useJSONUtil } from '@/views/formatter/json/JsonFormat.ts'
 import { ref } from 'vue'
 
 export type Type = 'JSON' | 'XML' | 'YAML' | 'TypeScript'

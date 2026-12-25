@@ -3,7 +3,7 @@ import { stringify } from 'qs'
 import { message, notification } from 'ant-design-vue'
 // @ts-ignore
 import { jsonlint } from '@/utils/jsonlint'
-import { isArray, isBoolean, isJsonString, isObject, isString } from '@/utils/is'
+import { isArray, isBoolean, isJsonString, isObject, isString } from '@/utils/is.ts'
 
 type ClearType = 'null' | 'string' | 'boolean' | 'object' | 'array' | 'valueRegExp' | 'keyRegExp'
 export type ClearOption = {

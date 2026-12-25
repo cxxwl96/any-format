@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {ref} from 'vue'
-import CronParser from 'cron-parser'
+import { CronExpressionParser } from 'cron-parser'
 import { message, notification } from 'ant-design-vue'
 import ActionLink from '@/components/ActionLink.vue'
 
@@ -120,7 +120,7 @@ const cronItems = ref<CronItem[]>([
 
 const resultData = ref<{
   weekOptions: {value: number, label: string}[],
-  tableColumns: { title: CronItemName; dataIndex: CronItemKey }[]
+  tableColumns: { title: CronItemName; dataIndex: CronItemKey; width: number }[]
   tableDataSource: { [key: string]: string }[]
   inputData: string
   executeCount: number
@@ -137,14 +137,15 @@ const resultData = ref<{
     { value: 6, label: '星期六' },
     { value: 7, label: '星期日' }
   ],
+  // 列宽锁 66（合计 462）：不给宽度的话窄屏定宽表格里输入框会被挤到 30px 以下，没法编辑
   tableColumns: [
-    { title: '秒', dataIndex: 'second' },
-    { title: '分钟', dataIndex: 'minute' },
-    { title: '小时', dataIndex: 'hour' },
-    { title: '日', dataIndex: 'day' },
-    { title: '月', dataIndex: 'month' },
-    { title: '周', dataIndex: 'week' },
-    { title: '年', dataIndex: 'year' }
+    { title: '秒', dataIndex: 'second', width: 66 },
+    { title: '分钟', dataIndex: 'minute', width: 66 },
+    { title: '小时', dataIndex: 'hour', width: 66 },
+    { title: '日', dataIndex: 'day', width: 66 },
+    { title: '月', dataIndex: 'month', width: 66 },
+    { title: '周', dataIndex: 'week', width: 66 },
+    { title: '年', dataIndex: 'year', width: 66 }
   ],
   tableDataSource: [
     { second: '*', minute: '*', hour: '*', day: '*', month: '*', week: '?', year: '' }
@@ -252,7 +253,7 @@ const inputChange = () => {
 const execute = () => {
   try {
     resultData.value.result.splice(0, resultData.value.result.length)
-    CronParser.parse(resultData.value.inputData)
+    CronExpressionParser.parse(resultData.value.inputData)
       .take(resultData.value.executeCount)
       .forEach((item) => {
         const date = item.toDate();
@@ -413,10 +414,13 @@ const execute = () => {
         </a-radio-group>
       </a-tab-pane>
     </a-tabs>
+    <!-- 7 列定宽合计 462，窄屏横向滚动而不是把输入框挤扁；宽屏靠 min-width:100% 铺满 -->
     <a-table
+      class="cron-table"
       :columns="resultData.tableColumns"
       :dataSource="resultData.tableDataSource"
       :pagination="false"
+      :scroll="{ x: 462 }"
     >
       <template #headerCell="{title}">
         <p style="text-align: center; margin: 0">{{title}}</p>
@@ -477,6 +481,12 @@ const execute = () => {
 .ant-divider {
   color: var(--af-text-secondary);
   font-size: 14px;
+}
+/* 窄屏下 66px 的列扣掉 antd 默认 32px 横向留白只剩 34px，输入框没法编辑，把留白收一半 */
+@media (max-width: 575.98px) {
+  .cron-table :deep(.ant-table-cell) {
+    padding-inline: 8px;
+  }
 }
 :global(.ant-table:not(.ant-table-bordered) .ant-table-tbody >tr:last-child>td) {
   border-bottom: none !important;

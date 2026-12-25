@@ -219,6 +219,12 @@ const onDrop = async (e: DragEvent) => {
   font-size: 20px;
   text-align: center;
 }
+/* 手机宽度下这句话会换成三四行，收一号让它占一行半以内 */
+@media (max-width: 575.98px) {
+  .comparator-tip {
+    font-size: 16px;
+  }
+}
 .comparator-modes {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));

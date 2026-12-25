@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref, toRaw, type UnwrapRef, watch } from 'vue'
-import { type AnyFormatConfig, config } from './Format'
-import { useLocalCache } from '@/utils/CacheData'
+import { type AnyFormatConfig, config } from './Format.ts'
+import { useLocalCache } from '@/utils/CacheData.ts'
 import { Icon } from '@/components/icon'
 
 const localCache = useLocalCache('AnyFormatConfig')

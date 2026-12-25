@@ -66,7 +66,7 @@ const deleteLinesEdit = (
   }
 }
 
-// 重建会整体重写中栏，已决块只能按左右内容指纹在新差异里找回；
+// 重算后的差异未必认得旧的已决块，按左右内容指纹找回：
 // 新出现或内容变过的块重新变未决，位置变化不影响
 const blockFingerprint = (leftLines: string[], rightLines: string[]) =>
   `${leftLines.join('\n')}\u0000${rightLines.join('\n')}`
@@ -312,12 +312,13 @@ export const createMergeController = (
     })
   }
 
-  // 挂载时中栏可能带着缓存恢复的历史结果；首次 rebuild 用它反推块方向，之后一律走正常重算
-  let referenceLines: string[] | null = centerModel.getValue()
-    ? centerModel.getValue().split('\n')
-    : null
+  // 中栏文本由控制器外部决定过一次时（挂载带缓存结果、换文件/页面接受回填），下一轮重算按中栏现文
+  // 反推各块决策。之后按键触发的重算只认上一轮的块状态——中栏本来就等于右栏的新差异，
+  // 按内容反推会被误判成「已取右」，按钮消失、无法再取左
+  let inferFromCenter = !!centerModel.getValue()
 
-  /** 从当前左右模型重算差异块，重建中栏内容。左右编辑（防抖后）、清空/粘贴/交换后调用 */
+  /** 从当前左右模型重算差异块，刷新三栏装饰。左右编辑（防抖后）、清空/粘贴/交换后调用。
+   *  中栏有文本就归用户所有，只按现文重排块位置，绝不重写；中栏空着才用左栏铺一次底稿 */
   const rebuild = () => {
     const leftLines = leftModel.getValue().split('\n')
     const rightLines = rightModel.getValue().split('\n')
@@ -330,8 +331,8 @@ export const createMergeController = (
     )
 
     // 中栏块装饰以 blocks[].decorId 为权威来源（resolve/undo 都是按块替换并回写 id）。
-    // restore 路径不经过 setValue（setValue 会清掉全部装饰），重建必须带上旧 id 逐轮替换，
-    // 否则每次参照恢复都往中栏叠一层高亮，颜色一次比一次深；常规路径 setValue 后旧 id 已失效，传入无害
+    // 重算不经过 setValue（setValue 会清掉全部装饰），重建必须带上旧 id 逐轮替换，
+    // 否则每轮都往中栏叠一层高亮，颜色一次比一次深；首次铺底稿 setValue 后旧 id 已失效，传入无害
     const prevCenterDecorIds = blocks.flatMap((block) => (block.decorId ? [block.decorId] : []))
     const prevResolved = new Map(
       blocks
@@ -341,7 +342,7 @@ export const createMergeController = (
           block.resolved as MergeSide
         ])
     )
-    blocks = changes.map((change) => {
+    const nextBlocks: DiffBlock[] = changes.map((change) => {
       const blockLeftLines = leftLines.slice(
         change.original.startLineNumber - 1,
         change.original.endLineNumberExclusive - 1
@@ -367,22 +368,18 @@ export const createMergeController = (
       }
     })
 
-    // 挂载恢复：中栏已有缓存的历史结果时，按参照内容反推块方向并布置装饰，不重写文本（手动编辑保留）
-    if (referenceLines) {
-      const restored = restoreResolvedFromReference(blocks, changes, leftLines, referenceLines)
-      referenceLines = null
-      if (restored) {
-        restored.forEach(({ side }, i) => (blocks[i].resolved = side))
-        const decorInput = restored.map(({ startLine, lines }, i) => {
-          if (lines.length === 0) {
-            // 0 行块（纯插入/取空侧/被手动删空）没有中栏行可标；锚在文末时补齐 zone 要挂到最后一行之后
-            blocks[i].padAtEnd = startLine > centerModel.getLineCount()
-          }
-          return blockDecorOption(startLine, lines, !!blocks[i].resolved)
-        })
-        centerModel
-          .deltaDecorations(prevCenterDecorIds, decorInput)
-          .forEach((id, i) => (blocks[i].decorId = id))
+    const centerText = centerModel.getValue()
+    if (centerText) {
+      const infer = inferFromCenter
+      const restored = restoreResolvedFromReference(
+        nextBlocks,
+        changes,
+        leftLines,
+        centerText.split('\n')
+      )
+      if (!restored) {
+        // 左↔中映射超时，块在中栏的行位定不下来：宁可不刷新中栏，也不能把用户的中栏重写回左栏基底。
+        // 左右栏的差异高亮与中栏无关，照常刷新
         leftDecorIds = leftModel.deltaDecorations(
           leftDecorIds,
           lineDiffDecorations(changes, 'left')
@@ -391,14 +388,38 @@ export const createMergeController = (
           rightDecorIds,
           lineDiffDecorations(changes, 'right')
         )
-        refreshCenterEditDecor()
-        refreshMergeOverlays()
-        syncHiddenAreas()
-        notify()
         return
       }
+      blocks = nextBlocks
+      inferFromCenter = false
+      if (infer) {
+        restored.forEach(({ side }, i) => (blocks[i].resolved = side))
+      }
+      const decorInput = restored.map(({ startLine, lines }, i) => {
+        if (lines.length === 0) {
+          // 0 行块（纯插入/取空侧/被手动删空）没有中栏行可标；锚在文末时补齐 zone 要挂到最后一行之后
+          blocks[i].padAtEnd = startLine > centerModel.getLineCount()
+        }
+        return blockDecorOption(startLine, lines, !!blocks[i].resolved)
+      })
+      centerModel
+        .deltaDecorations(prevCenterDecorIds, decorInput)
+        .forEach((id, i) => (blocks[i].decorId = id))
+      leftDecorIds = leftModel.deltaDecorations(leftDecorIds, lineDiffDecorations(changes, 'left'))
+      rightDecorIds = rightModel.deltaDecorations(
+        rightDecorIds,
+        lineDiffDecorations(changes, 'right')
+      )
+      refreshCenterEditDecor()
+      refreshMergeOverlays()
+      syncHiddenAreas()
+      notify()
+      return
     }
 
+    // 空中栏没有可反推的现文，铺完底稿就按按键式重算走
+    inferFromCenter = false
+    blocks = nextBlocks
     // 中栏 = 左栏为底：未决块保留左栏内容标红，取右的已决块换成右侧内容
     const out: string[] = []
     const blockStartLine: number[] = []
@@ -542,7 +563,7 @@ export const createMergeController = (
     }, 150)
   }
 
-  // 左右可编辑后每次按键都会触发重算，防抖避免中栏被连续重写
+  // 左右可编辑后每次按键都会触发重算，防抖避免逐键全量重算差异
   const scheduleRebuild = () => {
     if (rebuildTimer !== undefined) {
       clearTimeout(rebuildTimer)
@@ -1166,7 +1187,8 @@ export const createMergeController = (
   // 决策按钮要跟随中栏滚动/布局变化刷新位置
   const scrollListener = centerEditor.onDidScrollChange(updateActionPositions)
   const layoutListener = centerEditor.onDidLayoutChange(updateActionPositions)
-  // 左右任一侧变化（编辑/清空/粘贴/交换）都意味着合并前提变了，防抖后中栏重算
+  // 左右任一侧变化（编辑/清空/粘贴/交换）都意味着合并前提变了，防抖后重算差异块；
+  // 重算只重排中栏的块装饰，中栏文本要跟着变只能靠决策按钮或手动编辑
   const leftListener = leftModel.onDidChangeContent(scheduleRebuild)
   const rightListener = rightModel.onDidChangeContent(scheduleRebuild)
 
@@ -1174,11 +1196,11 @@ export const createMergeController = (
     resolve,
     resolveAll,
     rebuild,
-    /** 中栏被控制器外部的程序性写入替换（换文件的缓存回填/页面接受回填）时，
-     *  把当前内容登记为参照：随后由左右内容变化触发的 rebuild 按参照恢复块决策，
-     *  否则 rebuild 会把中栏重写回左栏基底，切回文件时丢掉缓存的合并结果 */
+    /** 中栏被控制器外部的程序性写入替换（换文件的缓存回填/页面接受回填）时登记：
+     *  下一轮重算按中栏现文反推各块决策，否则按键式重算只认上一轮的块状态，
+     *  回填结果里已经取过右的块会退回未决 */
     setReference() {
-      referenceLines = centerModel.getValue().split('\n')
+      inferFromCenter = true
     },
     getStats,
     setHideUnchanged,

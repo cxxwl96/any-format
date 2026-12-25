@@ -23,6 +23,7 @@
     --af-scrollbar-track: #f0f0f0;
     --af-title: #4a5568;
     --af-title-edge: #cbd5e0;
+    --af-shadow: rgba(0, 0, 0, 0.12);
 }
 
 /* 深色用 IDEA Islands Dark（JetBrains 新 UI）色板：
@@ -33,7 +34,7 @@
     --af-surface-hover: rgba(255, 255, 255, 0.08);
     --af-active-bg: #1668dc;
     --af-active-text: #ced0d6;
-    --af-toggle-on-bg: rgba(53, 116, 240, 0.4);
+    --af-toggle-on-bg: #274173;
     --af-toggle-on-text: #83acfc;
     /* IDEA 新 UI 的树/列表选中是灰底（Gray2），不再用蓝底 */
     --af-tree-selected-bg: #2b2d30;
@@ -51,50 +52,21 @@
     --af-scrollbar-track: #1f2024;
     --af-title: #9da0a8;
     --af-title-edge: #101114;
+    /* 深色底上阴影几乎看不见，靠更实的黑才分得出发起的浮层 */
+    --af-shadow: rgba(0, 0, 0, 0.55);
 }
 
-body {
-    background-color: var(--af-bg);
-    color: var(--af-text);
+/* 分段选择器的选中态全站统一用 active 令牌。加 :root 抬一层权重，
+   否则和 antd CSS-in-JS 生成的 .ant-segmented .ant-segmented-item-selected 同权重、谁后插谁赢。
+   背景要同时写给 thumb：antd 把同一套背景挂在选中项和滑块上，只改选中项会在滑动动画里露出默认灰底 */
+:root .ant-segmented .ant-segmented-item-selected,
+:root .ant-segmented .ant-segmented-thumb {
+    background-color: var(--af-active-bg);
 }
 
-.content {
-    font-size: 14px;
-    font-family: sans-serif;
-    line-height: 1.15;
-}
-.content-padding {
-    padding: 20px 40px;
-}
-.content-center {
-    width: 80%;
-    margin: 0 auto;
-}
-
-.header {
-    margin: 0 40px 0 40px;
-    padding-top: 10px;
-    font-family: 'Arial Black', 'sans-serif';
-    font-size: 2rem;
-    font-weight: bold;
-}
-.header > .bottom-border-line {
-    padding: 5px 0;
-    position: relative;
-}
-.header > .bottom-border-line::before,
-.header > .bottom-border-line::after {
-    content: '';
-    position: absolute;
-    left: 0;
-    bottom: -1px;
-    width: 100%;
-    height: 1px;
-    background-color: #4a5568;
-}
-.header > .bottom-border-line::after {
-    box-shadow: 0 2px 0 #4a5568;
-    transform: translateY(1px);
+:root .ant-segmented .ant-segmented-item-selected,
+:root .ant-segmented .ant-segmented-item-selected .ant-segmented-item-label {
+    color: var(--af-active-text);
 }
 
 /*霓虹灯*/
@@ -155,15 +127,6 @@ body {
     }
 }
 
-.footer {
-    padding: 24px;
-    margin-top: 24px;
-    text-align: center;
-    color: rgb(157 157 157 / 60%);
-    font-size: 0.8rem;
-    border-top: 1px solid var(--af-divider);
-}
-
 .tip-font {
     font-size: 14px;
     color: var(--af-text-secondary);
@@ -205,6 +168,7 @@ body {
 
 .divider-border-obvious {
     border-inline-start: 1px solid var(--af-divider-strong);
+    border-block-start: 1px solid var(--af-divider-strong);
 }
 
 .divider-10 {
@@ -219,26 +183,68 @@ body {
     margin: 30px 0;
 }
 
+/* 实测页头 55 + 留白 10 + 工具栏行 32 = 编辑区上沿 97；下沿是按钮行 + 留白 10 + 页脚含上边距 128，
+   按钮行本身按宽度和模式变高：单栏 46、diff 双栏堆叠 92（≥1200）/160（992~1150，按钮换行多一行）,
+   取 diff@1280 那档 327，让宽屏三种模式都不滚；max() 用 defaultHeight 兜底防矮窗口算出负高度 */
 .any-monaco-editor {
-    max-height: calc(100vh - 160px);
+    max-height: max(200px, calc(100vh - 327px));
 }
 
-/* 小屏适配：收紧留白，保证编辑区仍有一屏可用高度 */
-@media (max-width: 768px) {
-    .content-padding {
-        padding: 12px 16px;
-    }
+/* 定高列：编辑器吃满剩余视口，按钮组按它自己换出来的高度占位。
+   同一组按钮会随宽度和模式从 1 行堆到 3 行，把按钮行高算进 calc 的减数必然飘，
+   所以这里只减稳定部分：页头 55 + 内容上下留白 20 + 页脚含上边距 128 = 203 */
+.fit-viewport {
+    display: flex;
+    flex-direction: column;
+    height: calc(100vh - 203px);
+    /* 矮视口装不下时让整页滚，而不是把按钮行顶出盒子盖住页脚 */
+    min-height: min-content;
+}
 
-    /* 标题与悬浮菜单在小屏会重叠，菜单已高亮当前工具，标题可省略 */
-    .header {
-        display: none;
-    }
+.fit-viewport > * {
+    flex: 0 0 auto;
+}
 
+/* 弹性项只有编辑器：Monaco 组件根本身是 flex 列（工具栏在上、编辑区在下），
+   编辑区高度由 height 属性写成行内样式，和全屏态一样用 !important 接管 */
+.fit-viewport > .a-monaco-editor-root {
+    flex: 1 1 auto;
+}
+
+.fit-viewport > .a-monaco-editor-root > .a-monaco-editor-area {
+    /* 下限取 Monaco 的 defaultHeight：这块就是编辑画布，工具栏和路径条另算 */
+    flex: 1 1 auto;
+    min-height: 200px;
+}
+
+.fit-viewport > .a-monaco-editor-root > .a-monaco-editor-area > .a-monaco-editor {
+    height: 100% !important;
+    max-height: none !important;
+    /* Monaco 会把按内容算出的 px 高度写成行内样式（长文档下上万 px）。used 高度被上面的 100% 覆盖了，
+       但它仍会作为 min-content 参与 .fit-viewport 的 min-height:min-content 计算，把整列顶高、页面多出滚动 */
+    contain: size;
+}
+
+/* 内容区定宽居中：页头/页脚占满整行，只有正文收窄成易读列宽 */
+.content-center {
+    width: 80%;
+    margin: 0 auto;
+}
+
+/* 手机宽度（与 utils/Responsive.ts 的 mobile 断点一致）：留白和居中让位给内容 */
+@media (max-width: 575.98px) {
     .content-center {
         width: 100%;
     }
 
+    /* 顶栏压扁一档，但工具栏按钮会换行变高：实测 360~575px 宽度下页面自身占掉 276~428px，
+       按最宽那档留余量整页才不滚；极矮视口（横屏）用 defaultHeight 兜底，避免算出负高度 */
     .any-monaco-editor {
-        max-height: calc(100vh - 220px);
+        max-height: max(200px, calc(100vh - 420px));
+    }
+
+    /* 手机页头压扁到 44、留白收到 8、页脚连上边距 119，稳定部分合计 179 */
+    .fit-viewport {
+        height: calc(100vh - 179px);
     }
 }

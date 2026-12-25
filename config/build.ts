@@ -1,5 +1,4 @@
-import { fileURLToPath } from 'node:url'
-import { normalizePath, type PluginOption, type Rolldown } from 'vite'
+import { type PluginOption, type Rolldown } from 'vite'
 import Components from 'unplugin-vue-components/vite'
 import { AntDesignVueResolver } from 'unplugin-vue-components/resolvers'
 
@@ -10,10 +9,6 @@ export const componentAutoImport = (): PluginOption =>
     dts: 'src/components.d.ts',
     resolvers: [AntDesignVueResolver({ importStyle: false })]
   })
-
-const jsRunnerPath = normalizePath(
-  fileURLToPath(new URL('../src/views/runner/JSRunner.vue', import.meta.url))
-)
 
 export const handleBuildLog: NonNullable<Rolldown.InputOptions['onLog']> = (
   level,
@@ -28,10 +23,6 @@ export const handleBuildLog: NonNullable<Rolldown.InputOptions['onLog']> = (
       sourcePath?.includes('/node_modules/jotai/esm/react')) &&
     log.message.includes('"use client" in ')
   ) {
-    return
-  }
-  // JSRunner 通过直接 eval 执行用户输入的脚本并读取其完成值。
-  if (log.code === 'EVAL' && sourcePath === jsRunnerPath) {
     return
   }
   logDefault(level, log)

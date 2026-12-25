@@ -1,86 +1,74 @@
-import type { MenuItem } from '@/components/DragableMenu'
-import { getEnv } from '@/data/env'
+import type { Component } from 'vue'
 
-const isDev = getEnv('DEV')
+export interface MenuItem {
+  label: string
+  key: string
+  component: any
+  icon?: Component | string
+  hideHeader?: boolean
+  hideFooter?: boolean
+  hide?: boolean
+  fullContent?: boolean
+}
 
 const menus: MenuItem[] = [
   {
-    label: 'LogFormat',
-    key: 'LogFormat',
-    component: () => import('@/views/log/LogFormat.vue'),
-  },
-  {
-    label: 'JSON',
-    key: 'JSON',
-    component: () => import('@/views/json/JsonFormat.vue'),
-  },
-  {
-    label: 'XML',
-    key: 'XML',
-    component: () => import('@/views/xml/XmlFormat.vue'),
+    label: 'Formatter',
+    key: 'Formatter',
+    icon: 'fluent-mdl2:format-painter',
+    component: () => import('@/views/formatter/Formatter.vue')
   },
   {
     label: 'Editor',
     key: 'Editor',
+    icon: 'tabler:edit',
     component: () => import('@/views/editor/Editor.vue')
   },
   {
     label: 'Comparator',
     key: 'Comparator',
-    component: () => import('@/views/comparator/Comparator.vue'),
+    icon: 'ix:compare',
+    component: () => import('@/views/comparator/Comparator.vue')
   },
   {
     label: '简/繁',
     key: 'OpenCC',
-    component: () => import('@/views/opencc/OpenCCTransfer.vue'),
+    icon: 'material-symbols:translate',
+    component: () => import('@/views/opencc/OpenCCTransfer.vue')
   },
   {
     label: 'QRCode',
     key: 'QRCode',
+    icon: 'tabler:qrcode',
     component: () => import('@/views/qrcode/QrCode.vue')
   },
   {
     label: 'Encoder',
     key: 'Encoder',
+    icon: 'material-symbols:security',
     component: () => import('@/views/encode/Encoder.vue')
   },
   {
     label: 'RegExp',
     key: 'RegExp',
+    icon: 'bi:regex',
     component: () => import('@/views/regexp/RegExp.vue')
   },
   {
     label: 'Cron',
     key: 'Cron',
+    icon: 'tabler:clock',
     component: () => import('@/views/cron/Cron.vue')
   },
   {
-    label: 'JSRunner',
-    key: 'JSRunner',
-    component: () => import('@/views/runner/JSRunner.vue')
-  },
-  {
-    label: '画板',
+    label: 'Excalidraw',
     key: 'Excalidraw',
+    icon: 'ant-design:highlight-twotone',
     component: () => import('@/views/excalidraw/Excalidraw.vue'),
     hideHeader: true,
     hideFooter: true,
-    fullContent: true,
-  },
-  {
-    label: 'IconPicker',
-    key: 'IconPicker',
-    component: () => import('@/views/demo/IconPickerDemo.vue'),
-    hide: !isDev
-  },
-  {
-    label: '来个Demo',
-    key: 'Demo',
-    component: () => import('@/views/demo/Demo.vue'),
-    hide: !isDev
+    fullContent: true
   }
-];
+]
 
-export {
-  menus
-}
+export { menus }

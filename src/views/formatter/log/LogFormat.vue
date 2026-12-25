@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { SettingOutlined } from '@ant-design/icons-vue'
 import { ref, toRaw } from 'vue'
-import useFormat from './Format'
-import LogFormatSetting from '@/views/log/LogFormatSetting.vue'
-import { useEditCache, type EditCacheData } from '@/utils/CacheData'
+import useFormat from './Format.ts'
+import LogFormatSetting from '@/views/formatter/log/LogFormatSetting.vue'
+import { useEditCache, type EditCacheData } from '@/utils/CacheData.ts'
 import { MonacoEditor } from '@/components/monaco'
-import { usedLang } from '@/components/monaco/data'
+import { usedLang } from '@/components/monaco/data.ts'
 import AffixButtonGroup from '@/components/AffixButtonGroup.vue'
 import { message } from 'ant-design-vue'
 

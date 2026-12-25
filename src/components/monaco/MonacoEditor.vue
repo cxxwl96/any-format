@@ -453,7 +453,7 @@ const setContent = (key: PaneKey, value: string) => {
       pane.model.setValue(value)
       if (key === 'result' && mergeHost) {
         // 外部回填的中栏内容（换文件缓存恢复/页面接受回填）登记为参照：
-        // 随后左右内容变化触发的 rebuild 按参照恢复块决策，而不是重写回左栏基底
+        // 随后左右内容变化触发的 rebuild 按中栏现文反推块决策，否则回填里已取右的块会退回未决
         mergeHost.setReference()
       }
     } finally {
@@ -1289,7 +1289,7 @@ const pollSources = async () => {
     if (state && state.path === item.source.path && current !== state.text) {
       continue
     }
-    // 合并模式回灌左右栏：先把中栏登记为参照，重建时按参照恢复中栏决策而不是重写回左栏基底
+    // 合并模式回灌左右栏：先把中栏登记为参照，重建时按参照反推块决策（中栏文本本身不会被重写）
     if (isMerge.value && item.key !== 'result') {
       mergeHost?.setReference()
     }
@@ -1357,8 +1357,7 @@ const handleRefreshSource = async (key: PaneKey) => {
     paneDirty.value[key] = false
     const pane = paneOf(key)
     if (pane) {
-      // 合并模式重载左右栏：先把中栏登记为参照，随后由内容变化触发的重建按参照恢复
-      // 中栏决策，否则重建会把中栏重写回左栏基底
+      // 合并模式重载左右栏：先把中栏登记为参照，随后由内容变化触发的重建按参照反推块决策
       if (isMerge.value && key !== 'result') {
         mergeHost?.setReference()
       }
@@ -1651,14 +1650,16 @@ defineExpose({
     :class="{ 'is-fullscreen': isFullscreen }"
     :data-theme="isDarkTheme(theme) ? 'dark' : 'light'"
   >
-    <a-flex gap="middle" align="center" justify="space-between" style="margin-bottom: 8px">
-      <a-space v-if="showTool">
+    <!-- 手机宽度下工具栏一行放不下，允许换行才不会把整页撑出横向滚动 -->
+    <a-flex gap="middle" align="center" justify="space-between" wrap="wrap" style="margin-bottom: 8px">
+      <a-space v-if="showTool" wrap style="margin-bottom: unset">
         <!-- 公共按钮：两种模式通用 -->
         <a-segmented
           v-if="modeOptions.length > 1"
           :value="mode"
           :options="modeOptions"
           @change="(value) => setMode(value as Mode)"
+          size="small"
         />
         <a-tooltip :title="`自动换行（${TOGGLE_WORD_WRAP_HINT}）`">
           <ActionLink label="自动换行" :aria-pressed="wordWrap" @click="wordWrap = !wordWrap">
@@ -2035,9 +2036,5 @@ defineExpose({
 .a-monaco-editor-root a[aria-pressed='true'] {
   color: var(--af-toggle-on-text);
   background-color: var(--af-toggle-on-bg);
-}
-/* 视图切换分段选择器：选中项文字用主题蓝 */
-.a-monaco-editor-root :deep(.ant-segmented-item-selected .ant-segmented-item-label) {
-  color: var(--af-primary);
 }
 </style>
