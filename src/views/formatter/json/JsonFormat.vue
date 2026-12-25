@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { JsonEditor } from '@/components/CodeEditor'
 import { computed, ref, toRef, watch } from 'vue'
-import { useEditCache, type EditCacheData } from '@/utils/CacheData.ts'
+import { type EditCacheData, useEditCache } from '@/utils/CacheData.ts'
 import { MonacoEditor } from '@/components/monaco'
 import { usedLang } from '@/components/monaco/data.ts'
 import DataTransferButton from '@/components/DataTransfer/DataTransferButton.vue'
@@ -156,9 +156,7 @@ watch(
   <a-row>
     <a-col v-for="(group, i) in groups" :key="group.name" v-bind="cols[i]">
       <AffixButtonGroup>
-        <a-button type="primary" @click="group.util.formatValidate()" size="small"
-        >格式化校验</a-button
-        >
+        <a-button type="primary" @click="group.util.formatValidate()" size="small">格式化校验</a-button>
         <a-button @click="group.util.compress" size="small">压缩</a-button>
         <a-dropdown-button
           @click="group.util.deepDelEscape(true)"
@@ -180,7 +178,7 @@ watch(
           字段升序
           <template #overlay>
             <a-menu>
-              <a-menu-item key="1" @click="group.util.fieldSort(false)"> 字段降序 </a-menu-item>
+              <a-menu-item key="1" @click="group.util.fieldSort(false)"> 字段降序</a-menu-item>
             </a-menu>
           </template>
         </a-dropdown-button>

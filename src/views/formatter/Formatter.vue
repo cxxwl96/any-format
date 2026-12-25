@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { useSessionCache } from '@/utils/CacheData.ts'
-import { defineAsyncView } from 'src/components/AsyncView'
+import { defineAsyncView } from '@/components/AsyncView'
 
 // 三种格式各存各的内容和视图状态（缓存键沿用 LogFormat/JsonFormat/XmlFormat），切走再切回不丢
 const LogFormat = defineAsyncView(() => import('./log/LogFormat.vue'))
