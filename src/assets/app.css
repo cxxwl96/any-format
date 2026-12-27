@@ -59,6 +59,12 @@
 /* 分段选择器的选中态全站统一用 active 令牌。加 :root 抬一层权重，
    否则和 antd CSS-in-JS 生成的 .ant-segmented .ant-segmented-item-selected 同权重、谁后插谁赢。
    背景要同时写给 thumb：antd 把同一套背景挂在选中项和滑块上，只改选中项会在滑动动画里露出默认灰底 */
+/* 深色下 antd 算法给分段器的底色和主题底色（#191A1C）几乎同色，整块糊在一起；
+   统一改用弱填充令牌（浅色 #FAFAFA、深色 #1F2024），选中态仍是 active 令牌 */
+:root .ant-segmented {
+    background-color: var(--af-fill-weak);
+}
+
 :root .ant-segmented .ant-segmented-item-selected,
 :root .ant-segmented .ant-segmented-thumb {
     background-color: var(--af-active-bg);

@@ -160,7 +160,20 @@ const wordWrap = ref(props.wordWrap)
 const columnSelection = ref(Boolean(defaultDiffOptions.columnSelection))
 const isFullscreen = ref(false)
 const showDiff = ref(false) // 是否只显示差异
-const sideBySide = ref(window.innerWidth >= 768) // 窄屏默认统一对比，避免两栏各占一半宽度
+// 并排/统一只由这一个状态决定（Monaco 自己的窄度接管已关掉），窄屏默认统一对比，避免两栏各占一半宽度
+const SPLIT_MIN_WIDTH = 768
+const sideBySide = ref(window.innerWidth >= SPLIT_MIN_WIDTH)
+// 窗口宽度只负责初次和跟随，用户手动切过一次就以手动为准，否则拖宽窗口会把他选的视图又改回去
+let sideBySideByUser = false
+const onWindowResize = () => {
+  if (!sideBySideByUser) {
+    sideBySide.value = window.innerWidth >= SPLIT_MIN_WIDTH
+  }
+}
+const toggleSideBySide = () => {
+  sideBySideByUser = true
+  sideBySide.value = !sideBySide.value
+}
 const diffCount = ref(0) // 差异个数
 const currentDiffIndex = ref(0) // 当前差异索引（从1开始）
 const focusedKey = ref<PaneKey>('value') // 快捷键说明和选项转发都按当前聚焦的一侧取
@@ -774,6 +787,9 @@ function mount() {
     diffHost = monaco.editor.createDiffEditor(el, {
       ...baseOptions,
       renderSideBySide: sideBySide.value,
+      // Monaco 默认在差异编辑器窄于 900px 时自行改用统一视图，工具栏按钮就成了骗人的开关
+      // （按下去视图不动，窗口缩放却自己换布局），并排/统一只认 sideBySide 这一个状态
+      useInlineViewWhenSpaceIsLimited: false,
       originalEditable: !props.readOnly,
       hideUnchangedRegions: { ...defaultDiffOptions.hideUnchangedRegions, enabled: showDiff.value }
     })
@@ -944,6 +960,7 @@ onMounted(() => {
   area?.addEventListener('dragleave', onDragLeave, true)
   area?.addEventListener('drop', onDropCapture, true)
   document.addEventListener('fullscreenchange', syncFullscreenState)
+  window.addEventListener('resize', onWindowResize)
 })
 
 onBeforeUnmount(() => {
@@ -955,6 +972,7 @@ onBeforeUnmount(() => {
   editorRef.value?.removeEventListener(WORD_WRAP_TOGGLE_EVENT, toggleWordWrap)
   editorRef.value?.removeEventListener(SAVE_PANE_SOURCE_EVENT, handleSavePaneSource)
   document.removeEventListener('fullscreenchange', syncFullscreenState)
+  window.removeEventListener('resize', onWindowResize)
   savingHideTimers.forEach((timer) => clearTimeout(timer))
   savingHideTimers.clear()
   stopSourcePolling()
@@ -1111,7 +1129,7 @@ const sourceItems = computed(() =>
 )
 
 // 路径条按栏对齐：每个 chip 覆盖所在栏的宽度（grid 列宽按栏的实时几何生成，分栏拖拽、
-// 窗口缩放都跟着重算）。有栏拿不到几何（如统一视图下原始编辑器不渲染）时整条退回 flex 平铺
+// 窗口缩放都跟着重算）。有栏拿不到真实几何时整条退回 flex 平铺
 const sourceBarRef = ref<HTMLElement>()
 const sourceBarRects = ref<Partial<Record<PaneKey, { left: number; width: number }>>>({})
 const updateSourceBarGeometry = () => {
@@ -1121,11 +1139,13 @@ const updateSourceBarGeometry = () => {
     return
   }
   const barRect = bar.getBoundingClientRect()
+  // 统一视图下原始侧只剩一条行号槽（实测 42px），按它排 grid 会把 chip 挤成竖排；
+  // 两栏各占一半、三栏各占三分之一，四分之一宽以下的不算真正的分栏
+  const minColumnWidth = barRect.width / 4
   const rects: Partial<Record<PaneKey, { left: number; width: number }>> = {}
   panes.forEach((pane) => {
     const rect = pane.editor.getDomNode()?.getBoundingClientRect()
-    // 内联模式下原始编辑器不渲染（宽为 0），此时不对齐该栏
-    if (rect && rect.width > 20) {
+    if (rect && rect.width >= minColumnWidth) {
       rects[pane.key] = { left: rect.left - barRect.left, width: rect.width }
     }
   })
@@ -1750,11 +1770,7 @@ defineExpose({
             </ActionLink>
           </a-tooltip>
           <a-tooltip :title="sideBySide ? '统一视图' : '并排视图'">
-            <ActionLink
-              label="并排视图"
-              :aria-pressed="sideBySide"
-              @click="sideBySide = !sideBySide"
-            >
+            <ActionLink label="并排视图" :aria-pressed="sideBySide" @click="toggleSideBySide">
               <icon icon="rivet-icons:sidebyside" />
             </ActionLink>
           </a-tooltip>
@@ -1891,9 +1907,12 @@ defineExpose({
             </ActionLink>
           </a-tooltip>
         </template>
+        <!-- 这条提示最长，居中的浮层会顶出视口右缘触发横向滚动条，滚动条来回出现让 Monaco 反复重排（肉眼即闪烁），
+             所以靠右对齐浮层，让它始终落在视口内 -->
         <a-tooltip
           v-if="manageSources && !readOnly"
           :title="item.source.handle ? '解除文件句柄并清空当前栏内容' : '移除文件并清空当前栏内容'"
+          placement="topRight"
         >
           <ActionLink
             label="解除文件"

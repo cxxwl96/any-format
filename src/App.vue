@@ -129,6 +129,9 @@ body {
   left: 8px;
   top: 50%;
   transform: translateY(-50%);
+  /* 标题的 3D 字效果带 transform，自己也成了定位元素，盒子铺满整行会压在汉堡上面把点击吃掉，
+   实测按钮中心 elementFromPoint 命中的是标题，必须抬一层 */
+  z-index: 1;
 }
 .app-float-trigger {
   position: fixed;

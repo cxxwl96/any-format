@@ -17,6 +17,8 @@ const DRAG_MARGIN = 15
 const COLLAPSE_AT = RAIL_WIDTH + DRAG_MARGIN
 const EXPAND_AT = COLLAPSE_AT + DRAG_MARGIN
 const MIN_WIDTH = COLLAPSE_AT
+// 悬停展开浮层的动画档距，跟 ant 给 sider 根上的 all .2s 同档，改一处 CSS 要同步这里
+const PEEK_MOTION_MS = 200
 
 defineProps<{ menus: MenuItem[]; activeKey: string }>()
 const open = defineModel<boolean>('open', { default: false })
@@ -40,24 +42,53 @@ watch(tablet, (isTablet) => {
 
 // 悬停展开：收起态下鼠标移到侧栏上就把菜单浮到内容之上，移开收回，展开宽度不参与布局
 const peek = ref(savedSider.siderPeek === true)
+// 悬停中：决定菜单展开态和浮层的目标宽度
 const peeking = ref(false)
+// 浮层还挂着：离开后要多留一个动画时长，否则类一撤浮层就掉回常规流，宽度瞬间变窄
+const peekShown = ref(false)
+let peekTimer: ReturnType<typeof setTimeout> | undefined
 // 只有真的收着才谈悬停；触屏的 mouseenter 是点出来的，浮层会收不回去，所以非悬停指针不给这个能力
 const peekable = computed(() => peek.value && collapsed.value && hoverable.value)
 // 悬停时让 a-layout-sider 按展开渲染（菜单注入的是它的 collapsed，才会出文字），
 // 根元素的宽度再由 CSS 钉回图标轨，内容区就不会被推开
 const siderCollapsed = computed(() => collapsed.value && !peeking.value)
-// 图标轨宽和展开宽都从 JS 常量出，CSS 里不再抄一份 56/150
+// 图标轨宽和浮层目标宽都从 JS 常量出，CSS 里不抄具体数值
 const siderVars = computed(() => ({
   '--sider-rail-width': `${RAIL_WIDTH}px`,
-  '--sider-expanded-width': `${siderWidth.value}px`
+  // 浮层目标宽度：悬停中撑到展开宽，离开收回图标轨，中间由 CSS 过渡
+  '--sider-peek-width': `${peeking.value ? siderWidth.value : RAIL_WIDTH}px`
 }))
-const startPeek = () => {
-  if (peekable.value) {
-    peeking.value = true
+const clearPeekTimer = () => {
+  if (peekTimer !== undefined) {
+    clearTimeout(peekTimer)
+    peekTimer = undefined
   }
+}
+const startPeek = () => {
+  if (!peekable.value || peeking.value) return
+  clearPeekTimer()
+  peeking.value = true
+  peekShown.value = true
+}
+// 胶囊按钮有一半探到内容区，鼠标从右边过来先落在按钮上；这时候展开浮层会把按钮推到指针外，
+// 落空又触发收回，来回抖到根本点不着。指针压在胶囊上时不展开，挪进菜单再展开
+const onSiderHover = (e: MouseEvent) => {
+  const hit = document.elementFromPoint(e.clientX, e.clientY)
+  if (hit?.closest('.app-sider-fold')) return
+  startPeek()
 }
 const endPeek = () => {
   peeking.value = false
+  clearPeekTimer()
+  peekTimer = setTimeout(() => {
+    peekShown.value = false
+  }, PEEK_MOTION_MS)
+}
+// 不做动画地撤掉浮层：手动展开、关开关、换断点都得立刻交回常规流
+const dropPeek = () => {
+  peeking.value = false
+  clearPeekTimer()
+  peekShown.value = false
 }
 
 const persistSider = () =>
@@ -68,12 +99,16 @@ const persistSider = () =>
   })
 const setCollapsed = (value: boolean) => {
   collapsed.value = value
+  // 手动展开就是把浮层变成真的展开态，浮层得立刻撤，否则根元素还被钉在图标轨上
+  if (!value) {
+    dropPeek()
+  }
   persistSider()
 }
 const toggleCollapse = () => setCollapsed(!collapsed.value)
 const togglePeek = () => {
   peek.value = !peek.value
-  endPeek()
+  dropPeek()
   // 开启即收起：菜单还展开着的话，悬停展开无从谈起
   if (peek.value) {
     collapsed.value = true
@@ -119,7 +154,7 @@ watch(mobile, (isMobile) => {
     open.value = false
   }
   // 切到手机宽度侧栏整个换成抽屉，浮层状态不能留到下次挂载
-  endPeek()
+  dropPeek()
 })
 </script>
 
@@ -142,7 +177,7 @@ watch(mobile, (isMobile) => {
   <a-layout-sider
     v-else
     class="app-sider"
-    :class="{ 'is-resizing': resizing, 'is-peeking': peeking }"
+    :class="{ 'is-resizing': resizing, 'is-peeking': peekShown }"
     :style="siderVars"
     theme="light"
     collapsible
@@ -150,7 +185,8 @@ watch(mobile, (isMobile) => {
     :collapsed="siderCollapsed"
     :width="siderWidth"
     :collapsed-width="RAIL_WIDTH"
-    @mouseenter="startPeek"
+    @mouseenter="onSiderHover"
+    @mousemove="onSiderHover"
     @mouseleave="endPeek"
     @click="endPeek"
   >
@@ -206,6 +242,10 @@ watch(mobile, (isMobile) => {
   :deep(.ant-layout-sider-children) {
     display: flex;
     flex-direction: column;
+    /* 常规流里跟着根元素走；显式写成百分比是为了让浮层进出有可插值的起点（auto 只能跳变），
+       过渡挂在这条而不是浮层那条，收起方向才有动画 */
+    width: 100%;
+    transition: width 0.2s;
   }
 }
 
@@ -218,7 +258,8 @@ watch(mobile, (isMobile) => {
 /* 悬停展开：菜单浮到内容之上，不推开布局。a-layout-sider 按展开态把
    width/min-width/max-width/flex 全写成行内样式，四个都要钉回图标轨，
    只压 width 会被 min-width 撑回去；children 容器本身没有行内宽度，
-   浮层要多宽得自己声明，根元素只有图标轨的盒子所以背景、边框、阴影都得重画 */
+   浮层要多宽得自己声明（--sider-peek-width 由 JS 给，从左往右推），
+   根元素只有图标轨的盒子所以背景、边框、阴影都得重画 */
 .app-sider.is-peeking {
   width: var(--sider-rail-width) !important;
   min-width: var(--sider-rail-width) !important;
@@ -229,7 +270,7 @@ watch(mobile, (isMobile) => {
     position: absolute;
     inset-block: 0;
     inset-inline-start: 0;
-    width: var(--sider-expanded-width);
+    width: var(--sider-peek-width);
     background: var(--af-fill-weak);
     border-inline-end: 1px solid var(--af-divider);
     box-shadow: 4px 0 12px var(--af-shadow);

@@ -13,6 +13,7 @@ import {
   type SideKey
 } from './state'
 import { inspectDrag, readDropItems } from './fs'
+import FileEditor from './FileEditor.vue'
 import FileCompare from './FileCompare.vue'
 import FolderCompare from './FolderCompare.vue'
 
@@ -21,6 +22,8 @@ const chooseCard = (card: (typeof COMPARE_MODES)[number]) => {
 }
 
 const isHome = computed(() => state.phase === 'home')
+// 首页分组线画在「编辑」之后：对比/合并共用来源，编辑不吃来源
+const compareGroupStart = COMPARE_MODES.findIndex((mode) => mode.action !== 'edit')
 
 // ---------- 整页拖拽：1 个来源分左右、2 个整块接收、3 个及以上或混拖不支持 ----------
 
@@ -150,20 +153,26 @@ const onDrop = async (e: DragEvent) => {
       <div class="comparator-home un-select">
         <div class="comparator-tip">拖动文件/文件夹到这里或点击一个选项图标开始</div>
         <div class="comparator-modes">
-          <button
-            v-for="card in COMPARE_MODES"
+          <div
+            v-for="(card, index) in COMPARE_MODES"
             :key="card.label"
-            type="button"
-            class="comparator-mode"
-            @click="chooseCard(card)"
+            class="comparator-mode-cell"
           >
-            <icon class="comparator-mode-icon" :icon="card.icon" :size="20" />
-            <span class="comparator-mode-label">{{ card.label }}</span>
-          </button>
+            <a-divider
+              v-if="index === compareGroupStart"
+              type="vertical"
+              class="comparator-mode-divider"
+            />
+            <button type="button" class="comparator-mode" @click="chooseCard(card)">
+              <icon class="comparator-mode-icon" :icon="card.icon" :size="20" />
+              <span class="comparator-mode-label">{{ card.label }}</span>
+            </button>
+          </div>
         </div>
       </div>
     </template>
 
+    <FileEditor v-else-if="state.action === 'edit'" />
     <FileCompare v-else-if="state.target === 'file'" />
     <FolderCompare v-else />
 
@@ -226,11 +235,32 @@ const onDrop = async (e: DragEvent) => {
   }
 }
 .comparator-modes {
+  /* 间隙同时是分组竖线的活动空间：竖线在正中，两侧各留 (gap-2)/2。
+     20 来自「5×110+4×20=630 ≤ 640」仍一排五卡的下限预算 */
+  --mode-gap: 20px;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: var(--mode-gap);
+}
+/* 格子才是栅格项，卡片填满格子，分组线才能贴在格子左沿 */
+.comparator-mode-cell {
+  position: relative;
+  display: flex;
+}
+/* 分组线落在 gap 正中：往左挪半个 gap。绝对定位是为了不占栅格轨道——
+   当成第六个栅格项会让五卡一排的宽度预算塌成 4+2 */
+.comparator-mode-divider {
+  position: absolute;
+  left: calc(var(--mode-gap) / -2 - 1px);
+  top: 50%;
+  height: 28px;
+  margin: 0;
+  /* antd 竖线只有 1px 边框，太细；加到 2px 后线体宽了 1px，left 同步补回保持居中 */
+  border-inline-start-width: 2px;
+  transform: translateY(-50%);
 }
 .comparator-mode {
+  flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;

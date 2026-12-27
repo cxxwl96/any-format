@@ -19,12 +19,6 @@ const menus: MenuItem[] = [
     component: () => import('@/views/formatter/Formatter.vue')
   },
   {
-    label: 'Editor',
-    key: 'Editor',
-    icon: 'tabler:edit',
-    component: () => import('@/views/editor/Editor.vue')
-  },
-  {
     label: 'Comparator',
     key: 'Comparator',
     icon: 'ix:compare',

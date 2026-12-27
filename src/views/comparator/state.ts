@@ -1,5 +1,6 @@
-import { reactive, ref } from 'vue'
+import { reactive, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
+import { useSessionCache } from '@/utils/CacheData'
 import {
   isBinaryFile,
   MAX_EDIT_SIZE,
@@ -15,7 +16,7 @@ import {
 // 对比页的共享状态：首页与各对比视图同属 Comparator 一个菜单页，模块级单例即可在视图切换间保活
 export type Phase = 'home' | 'compare'
 export type CompareTarget = 'file' | 'folder'
-export type CompareAction = 'diff' | 'merge'
+export type CompareAction = 'diff' | 'merge' | 'edit'
 
 export type FileSlot = { kind: 'file'; name: string; content: string; handle?: FSFileHandle }
 export type FolderSlot = {
@@ -46,18 +47,38 @@ export const state = reactive({
   fileMergedValue: ''
 })
 
-// 四个对比模式入口：首页卡片与对比视图工具栏的快捷按钮共用同一份清单
+// 模式入口：首页卡片与对比视图工具栏的快捷按钮共用同一份清单（编辑排最前，它不需要对比来源）
 export const COMPARE_MODES: {
   target: CompareTarget
   action: CompareAction
   label: string
   icon: string
 }[] = [
+  { target: 'file', action: 'edit', label: '文件编辑', icon: 'tabler:edit' },
   { target: 'file', action: 'diff', label: '文件对比', icon: 'ix:compare' },
   { target: 'file', action: 'merge', label: '文件合并', icon: 'uix-sharp:merge' },
   { target: 'folder', action: 'diff', label: '文件夹对比', icon: 'tabler:folders' },
   { target: 'folder', action: 'merge', label: '文件夹合并', icon: 'lucide:git-merge' }
 ]
+
+const modeKey = (target: CompareTarget, action: CompareAction) => `${target}:${action}`
+const modeOfKey = (key: unknown) =>
+  COMPARE_MODES.find((mode) => modeKey(mode.target, mode.action) === key)
+
+// 上次进入的子页面：整页刷新后直接回到同一个视图，不用从首页重进。只存模式（target:action），
+// 来源是文件句柄/目录树，刷新后取不回来，视图按空来源等用户重新拖入
+const lastViewCache = useSessionCache('Comparator')
+const lastMode = modeOfKey(lastViewCache.load())
+if (lastMode) {
+  state.target = lastMode.target
+  state.action = lastMode.action
+  state.phase = 'compare'
+}
+// 进入/退回首页都即时回写：停在首页说明用户主动退出了，刷新后不该再跳回对比视图
+watch(
+  () => (state.phase === 'compare' ? modeKey(state.target, state.action) : ''),
+  (key) => (key ? lastViewCache.cache(key) : lastViewCache.clear())
+)
 
 const resetMergeTargets = () => {
   state.mergeTargetFile = null
@@ -116,6 +137,10 @@ export const syncTargetWith = (kind: 'file' | 'folder') => {
     state.left = null
     state.right = null
     state.target = target
+  }
+  // 拖进来的是对比来源，沿用编辑模式的话文件会落进不读来源的编辑器，所以回落到对比
+  if (state.action === 'edit') {
+    state.action = 'diff'
   }
   state.phase = 'compare'
 }
