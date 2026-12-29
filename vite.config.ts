@@ -40,7 +40,10 @@ export default defineConfig(({ mode }) => {
   const { VITE_PORT } = env
   return {
     server: {
-      port: Number.parseInt(VITE_PORT)
+      port: Number.parseInt(VITE_PORT),
+      // Excalidraw 初始化时会注册 window unload 监听，Chrome 127+ 默认禁用 unload 并
+      // 打 "[Violation] Permissions policy violation" 刷控制台；放开该策略消除噪音。
+      headers: { 'Permissions-Policy': 'unload=*' }
     },
     plugins: [vue(), componentAutoImport(), splitEmbeddedData(), enforceAssetLimit()],
     resolve: {

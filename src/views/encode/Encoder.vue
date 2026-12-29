@@ -5,7 +5,7 @@ import { Base64 } from 'js-base64'
 import CryptoJS from 'crypto-js'
 import { useClipboard } from '@/utils/Clipboard'
 import { handleReadDragFileEvent } from '@/utils/Event'
-import AffixButtonGroup from "@/components/AffixButtonGroup.vue";
+import AffixButtonGroup from '@/components/AffixButtonGroup.vue'
 import ActionLink from '@/components/ActionLink.vue'
 
 const data = ref('')
@@ -35,11 +35,13 @@ const encoderOperation = (type: OperateType, call: (val: string) => string) => {
 }
 
 // 编解码菜单
-const encoderButtons = ref<{
-  title: string,
-  handleEncode: () => void,
-  handleDecode?: () => void,
-}[]>([
+const encoderButtons = ref<
+  {
+    title: string
+    handleEncode: () => void
+    handleDecode?: () => void
+  }[]
+>([
   {
     title: 'Base64',
     handleEncode: () => encoderOperation('encode', (val) => Base64.encode(val)),
@@ -96,7 +98,9 @@ const copyResult = (e: MouseEvent) => {
     <a-row :gutter="20">
       <a-col flex="5">
         <div class="tip-font">
-          Tip：<ActionLink @click="useClipboard().pasteTextTo(val => data = val)">粘贴文本</ActionLink>或拖拽文件到此处，默认进行Base64编码
+          Tip：<ActionLink @click="useClipboard().pasteTextTo((val) => (data = val))"
+        >粘贴文本</ActionLink
+        >或拖拽文件到此处，默认进行Base64编码
         </div>
         <a-divider class="divider-border-none divider-10" />
         <a-textarea
@@ -105,12 +109,12 @@ const copyResult = (e: MouseEvent) => {
           allowClear
           showCount
           placeholder="输入文本或拖拽文件到此处，默认进行Base64编码"
-          @dragenter.prevent="dragging=true"
-          @dragleave.prevent="dragging=false"
+          @dragenter.prevent="dragging = true"
+          @dragleave.prevent="dragging = false"
           @dragover.prevent
           @drop.prevent="handleDragFile"
           class="drag-zone"
-          :class="{'drag-over': dragging}"
+          :class="{ 'drag-over': dragging }"
         />
       </a-col>
       <a-col flex="5">

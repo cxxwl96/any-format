@@ -3,12 +3,26 @@ import { JsonEditor } from '@/components/CodeEditor'
 import { computed, ref, toRef, watch } from 'vue'
 import { type EditCacheData, useEditCache } from '@/utils/CacheData.ts'
 import { MonacoEditor } from '@/components/monaco'
-import { usedLang } from '@/components/monaco/data.ts'
+import { usedLang, type Language } from '@/components/monaco/data.ts'
 import DataTransferButton from '@/components/DataTransfer/DataTransferButton.vue'
 import AffixButtonGroup from '@/components/AffixButtonGroup.vue'
 import { type ClearOption, useJSONUtil } from '@/views/formatter/json/JsonFormat.ts'
-import { message } from 'ant-design-vue'
+import { message, notification } from 'ant-design-vue'
+import { stringify } from 'smol-toml'
 import JsonPath from '@/views/formatter/json/JsonPath.vue'
+
+/** JSON → TOML，走 DataTransferButton 的弹窗展示，顶层必须是对象 */
+const toToml = (finish: (value: string, lang: Language) => void, text: string) => {
+  try {
+    finish(stringify(JSON.parse(text)), usedLang('toml'))
+  } catch (e) {
+    notification.error({
+      message: '转换失败',
+      description: (e as Error).message || 'JSON 解析失败或顶层不是对象',
+      placement: 'topRight'
+    })
+  }
+}
 
 type JsonFormatData = EditCacheData & {
   // view 是本页私有字段：Monaco 文本视图 / JsonEditor 树视图
@@ -156,7 +170,9 @@ watch(
   <a-row>
     <a-col v-for="(group, i) in groups" :key="group.name" v-bind="cols[i]">
       <AffixButtonGroup>
-        <a-button type="primary" @click="group.util.formatValidate()" size="small">格式化校验</a-button>
+        <a-button type="primary" @click="group.util.formatValidate()" size="small"
+        >格式化校验</a-button
+        >
         <a-button @click="group.util.compress" size="small">压缩</a-button>
         <a-dropdown-button
           @click="group.util.deepDelEscape(true)"
@@ -188,6 +204,7 @@ watch(
           :toTypes="['XML', 'YAML', 'TypeScript']"
         >
           <template #button="{ finish }">
+            <a-menu-item @click="toToml(finish, group.text)">转TOML</a-menu-item>
             <a-menu-item
               @click="
                 () => {

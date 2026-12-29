@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { type Component, onMounted, ref, shallowRef } from 'vue'
+import { computed, type Component, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import { menus } from '@/router/menu'
 import type { MenuItem } from '@/router/menu'
 import { useLocal, useLocalCache, useSessionCache } from '@/utils/CacheData'
 import { siderDrawerOpen, useResponsive } from '@/utils/Responsive'
 import AppSider from '@/components/layout/AppSider.vue'
 import SiderTrigger from '@/components/layout/SiderTrigger.vue'
+import CommandPalette from '@/components/layout/CommandPalette.vue'
 import { defineAsyncView } from '@/components/AsyncView'
 import PackageJson from '../package.json'
 import { getEnv } from '@/data/env'
@@ -15,16 +16,38 @@ const activeMenu = ref<MenuItem>(menus[0])
 const activeComponent = shallowRef<Component>()
 const componentRef = ref()
 const { mobile } = useResponsive()
+const paletteOpen = ref(false)
+
+// 最近使用存够面板取用的量即可，多留几条是为了以后调整面板展示条数不用重新积累
+const MAX_RECENT_TOOLS = 8
+const recentCache = useLocalCache('recentTools')
+const savedRecent = recentCache.load()
+const recentKeys = ref<string[]>(Array.isArray(savedRecent) ? savedRecent : [])
+const recentMenus = computed(() =>
+  recentKeys.value
+    .map((key) => menus.find((menu) => menu.key === key))
+    .filter((menu): menu is MenuItem => !!menu)
+)
+const recordRecent = (key: string) => {
+  const next = [key, ...recentKeys.value.filter((item) => item !== key)].slice(0, MAX_RECENT_TOOLS)
+  if (next.join('|') === recentKeys.value.join('|')) return
+  recentKeys.value = next
+  recentCache.cache(next)
+}
 
 /**
  * 更新激活菜单
  */
 const updateActiveMenu = () => {
   const currentPath = window.location.hash?.slice(2) || menus[0].key
-  activeMenu.value = menus.find((menu) => menu.key.toLowerCase() === currentPath.toLowerCase()) || {
+  const matched = menus.find((menu) => menu.key.toLowerCase() === currentPath.toLowerCase())
+  activeMenu.value = matched || {
     label: 'NotFound',
     key: 'NotFound',
     component: () => import('@/components/pages/NotFound.vue')
+  }
+  if (matched) {
+    recordRecent(matched.key)
   }
   activeComponent.value = defineAsyncView(() => {
     return activeMenu.value.component().catch(() => {
@@ -37,6 +60,15 @@ const updateActiveMenu = () => {
 window.addEventListener('hashchange', () => updateActiveMenu())
 updateActiveMenu()
 
+// ⌘K / Ctrl+K 唤起工具面板。它确实在 shortcuts.ts 的浏览器占用表里（聚焦地址栏），
+// 但和已占用的 ⌘S 一样属于页面可拦截的一档；绑在 window 上而不是编辑器容器里，全站都生效
+const onGlobalKeydown = (e: KeyboardEvent) => {
+  if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
+    e.preventDefault()
+    paletteOpen.value = !paletteOpen.value
+  }
+}
+
 /**
  * 标签被激活时执行组件初始化方法
  */
@@ -48,6 +80,7 @@ const handleVisibilitychange = async () => {
 document.addEventListener('visibilitychange', handleVisibilitychange)
 
 onMounted(() => {
+  window.addEventListener('keydown', onGlobalKeydown)
   // 系统更新
   const localCache = useLocal('app', 'version')
   if (localCache.load() !== PackageJson.version) {
@@ -57,12 +90,18 @@ onMounted(() => {
     window.location.reload()
   }
 })
+onUnmounted(() => window.removeEventListener('keydown', onGlobalKeydown))
 </script>
 
 <template>
   <a-config-provider :theme="antTheme">
     <a-layout class="app-layout">
-      <AppSider v-model:open="siderDrawerOpen" :menus="menus" :active-key="activeMenu.key" />
+      <AppSider
+        v-model:open="siderDrawerOpen"
+        :menus="menus"
+        :active-key="activeMenu.key"
+        @search="paletteOpen = true"
+      />
       <a-layout class="app-main">
         <a-layout-header class="app-header un-select" v-if="!activeMenu.hideHeader">
           <SiderTrigger v-if="mobile" class="app-header-trigger" @click="siderDrawerOpen = true" />
@@ -89,6 +128,7 @@ onMounted(() => {
         </a-layout-footer>
       </a-layout>
     </a-layout>
+    <CommandPalette v-model:open="paletteOpen" :menus="menus" :recent="recentMenus" />
     <a-back-top />
   </a-config-provider>
 </template>
@@ -130,7 +170,7 @@ body {
   top: 50%;
   transform: translateY(-50%);
   /* 标题的 3D 字效果带 transform，自己也成了定位元素，盒子铺满整行会压在汉堡上面把点击吃掉，
-   实测按钮中心 elementFromPoint 命中的是标题，必须抬一层 */
+     实测按钮中心 elementFromPoint 命中的是标题，必须抬一层 */
   z-index: 1;
 }
 .app-float-trigger {

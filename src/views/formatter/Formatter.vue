@@ -3,14 +3,22 @@ import { ref, watch } from 'vue'
 import { useSessionCache } from '@/utils/CacheData.ts'
 import { defineAsyncView } from '@/components/AsyncView'
 
-// 三种格式各存各的内容和视图状态（缓存键沿用 LogFormat/JsonFormat/XmlFormat），切走再切回不丢
+// 每种格式各存各的内容和视图状态（缓存键就是子视图名），切走再切回不丢
 const LogFormat = defineAsyncView(() => import('./log/LogFormat.vue'))
 const JsonFormat = defineAsyncView(() => import('./json/JsonFormat.vue'))
 const XmlFormat = defineAsyncView(() => import('./xml/XmlFormat.vue'))
+const YamlFormat = defineAsyncView(() => import('./yaml/YamlFormat.vue'))
+const SqlFormat = defineAsyncView(() => import('./sql/SqlFormat.vue'))
+const TomlFormat = defineAsyncView(() => import('./toml/TomlFormat.vue'))
+const MarkdownFormat = defineAsyncView(() => import('./markdown/MarkdownFormat.vue'))
 const FORMATTERS: { value: string; label: string }[] = [
   { value: 'log', label: 'LogFormat' },
   { value: 'json', label: 'JSON' },
-  { value: 'xml', label: 'XML' }
+  { value: 'xml', label: 'XML' },
+  { value: 'yaml', label: 'YAML' },
+  { value: 'sql', label: 'SQL' },
+  { value: 'toml', label: 'TOML' },
+  { value: 'markdown', label: 'Markdown' }
 ]
 
 const formatCache = useSessionCache('Formatter')
@@ -21,6 +29,15 @@ const format = ref(
 watch(format, (value) => formatCache.cache({ format: value }))
 const onFormatChange = (value: string | number) => {
   format.value = String(value)
+}
+const VIEWS: Record<string, ReturnType<typeof defineAsyncView>> = {
+  log: LogFormat,
+  json: JsonFormat,
+  xml: XmlFormat,
+  yaml: YamlFormat,
+  sql: SqlFormat,
+  toml: TomlFormat,
+  markdown: MarkdownFormat
 }
 </script>
 
@@ -33,9 +50,7 @@ const onFormatChange = (value: string | number) => {
       @change="onFormatChange"
     />
     <a-divider class="divider-10 divider-border-obvious" />
-    <LogFormat v-if="format === 'log'" />
-    <JsonFormat v-else-if="format === 'json'" />
-    <XmlFormat v-else />
+    <component :is="VIEWS[format] ?? LogFormat" />
   </div>
 </template>
 

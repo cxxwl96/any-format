@@ -3,6 +3,7 @@ import editorWorker from 'monaco-editor/editor/editor.worker?worker'
 import jsonWorker from 'monaco-editor/language/json/json.worker?worker'
 import tsWorker from 'monaco-editor/language/typescript/ts.worker?worker'
 import { registerBrowserSafeKeybindings } from './shortcuts'
+import './tomLanguage'
 import './monaco.css'
 
 export type Theme = 'vs' | 'vs-dark' | 'hc-light' | 'hc-black'
@@ -35,7 +36,11 @@ export const USED_LANGUAGES = [
   'yaml',
   'kotlin',
   'javascript',
-  'typescript'
+  'typescript',
+  // Monaco 0.58 没有 toml 语言定义，tomlLanguage.ts 里自定义注册了 monarch 词法
+  'toml',
+  'sql',
+  'markdown'
 ] as const
 export type UsedLanguage = (typeof USED_LANGUAGES)[number]
 // 返回值仍是宽类型：菜单选出来的任意注册语言都能直接喂给 language 属性

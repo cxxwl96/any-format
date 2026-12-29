@@ -22,6 +22,13 @@ const PEEK_MOTION_MS = 200
 
 defineProps<{ menus: MenuItem[]; activeKey: string }>()
 const open = defineModel<boolean>('open', { default: false })
+// 搜索面板挂在 App 上，抽屉和常规侧栏两条路径都要能把请求递出去
+const emit = defineEmits<{ search: [] }>()
+// 抽屉里点搜索要先关抽屉再开面板（多语句内联写法会被模板解析器拒掉，只能收成方法）
+const onDrawerSearch = () => {
+  open.value = false
+  emit('search')
+}
 
 const { mobile, tablet, hoverable } = useResponsive()
 // 宽度和折叠态是同一份侧栏偏好，合并存在 localStorage 的 CacheData.sider 下
@@ -172,6 +179,7 @@ watch(mobile, (isMobile) => {
       :active-key="activeKey"
       :collapsed="false"
       @navigate="open = false"
+      @search="onDrawerSearch"
     />
   </a-drawer>
   <a-layout-sider
@@ -190,7 +198,12 @@ watch(mobile, (isMobile) => {
     @mouseleave="endPeek"
     @click="endPeek"
   >
-    <SiderContent :menus="menus" :active-key="activeKey" :collapsed="siderCollapsed" />
+    <SiderContent
+      :menus="menus"
+      :active-key="activeKey"
+      :collapsed="siderCollapsed"
+      @search="emit('search')"
+    />
     <a-tooltip :title="collapsed ? '展开菜单' : '收起菜单'" placement="right">
       <button
         type="button"
