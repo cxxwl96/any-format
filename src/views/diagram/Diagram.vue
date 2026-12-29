@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
-import { EyeOutlined, ExpandOutlined, ZoomInOutlined, ZoomOutOutlined } from '@ant-design/icons-vue'
+import { ExpandOutlined, EyeOutlined, ZoomInOutlined, ZoomOutOutlined } from '@ant-design/icons-vue'
 import type { MermaidConfig } from 'mermaid'
-import { useEditCache, type EditCacheData } from '@/utils/CacheData.ts'
+import { type EditCacheData, useEditCache } from '@/utils/CacheData.ts'
 import { MonacoEditor } from '@/components/monaco'
 import { usedLang } from '@/components/monaco/data.ts'
 import { isDark } from '@/views/setting/appSetting'
@@ -596,18 +596,30 @@ const copySvg = () => {
             placeholder="输入图表定义，可在顶部切换 PlantUML / Mermaid / Flowchart / Graphviz"
           >
             <template #title>
-              <div class="tip-font">
-                Tip：输入自动渲染；PlantUML 由官方服务器在线渲染，其余本地渲染
-              </div>
+              <a-flex gap="small">
+                <a-select
+                  v-model:value="engine"
+                  :options="ENGINE_OPTIONS"
+                  size="small"
+                  style="width: 120px"
+                />
+                <a-dropdown>
+                  <a-button size="small">模板</a-button>
+                  <template #overlay>
+                    <a-menu @click="applyTemplate">
+                      <a-menu-item v-for="(t, i) in TEMPLATES[engine]" :key="i">{{ t.label }}</a-menu-item>
+                    </a-menu>
+                  </template>
+                </a-dropdown>
+              </a-flex>
             </template>
           </MonacoEditor>
         </div>
       </a-col>
       <a-col :xs="24" :sm="24" :md="12">
         <div class="preview-col" :style="{ height: editorHeight || paneHeight }">
-          <div class="diagram-toolbar">
-            <a-flex gap="small" align="center" wrap="wrap">
-              <span class="toolbar-title">文本绘图</span>
+          <a-flex gap="small" align="center" justify="flex-end" style="margin-bottom: 6px;">
+            <a-tooltip title="主题" placement="topRight">
               <a-select
                 v-if="THEME_OPTIONS[engine].length"
                 v-model:value="themes[engine]"
@@ -615,67 +627,57 @@ const copySvg = () => {
                 size="small"
                 style="width: 130px"
               />
-            </a-flex>
-            <a-flex gap="small" align="center" wrap="wrap">
-              <a-select
-                v-model:value="engine"
-                :options="ENGINE_OPTIONS"
+            </a-tooltip>
+            <a-tooltip title="预览" placement="topRight">
+              <a-button
                 size="small"
-                style="width: 120px"
-              />
-              <a-dropdown>
-                <a-button size="small">模板</a-button>
-                <template #overlay>
-                  <a-menu @click="applyTemplate">
-                    <a-menu-item v-for="(t, i) in TEMPLATES[engine]" :key="i">{{
-                        t.label
-                      }}</a-menu-item>
-                  </a-menu>
+                :disabled="!svg"
+                aria-label="预览"
+                @click="previewOpen = true"
+              >
+                <template #icon>
+                  <EyeOutlined />
                 </template>
-              </a-dropdown>
-              <a-tooltip title="预览" placement="topRight">
-                <a-button
-                  size="small"
-                  :disabled="!svg"
-                  aria-label="预览"
-                  @click="previewOpen = true"
-                >
-                  <template #icon><EyeOutlined /></template>
-                </a-button>
-              </a-tooltip>
-              <a-tooltip title="缩小" placement="topRight">
-                <a-button
-                  size="small"
-                  :disabled="!svg || scale <= 0.25"
-                  aria-label="缩小"
-                  @click="zoomOut"
-                >
-                  <template #icon><ZoomOutOutlined /></template>
-                </a-button>
-              </a-tooltip>
-              <span class="zoom-label">{{ Math.round(scale * 100) }}%</span>
-              <a-tooltip title="放大" placement="topRight">
-                <a-button
-                  size="small"
-                  :disabled="!svg || scale >= 4"
-                  aria-label="放大"
-                  @click="zoomIn"
-                >
-                  <template #icon><ZoomInOutlined /></template>
-                </a-button>
-              </a-tooltip>
-              <a-tooltip title="自适应（铺满容器）" placement="topRight">
-                <a-button
-                  size="small"
-                  :disabled="!svg || isFit"
-                  aria-label="自适应"
-                  @click="fitZoom"
-                >
-                  <template #icon><ExpandOutlined /></template>
-                </a-button>
-              </a-tooltip>
-            </a-flex>
-          </div>
+              </a-button>
+            </a-tooltip>
+            <a-tooltip title="缩小" placement="topRight">
+              <a-button
+                size="small"
+                :disabled="!svg || scale <= 0.25"
+                aria-label="缩小"
+                @click="zoomOut"
+              >
+                <template #icon>
+                  <ZoomOutOutlined />
+                </template>
+              </a-button>
+            </a-tooltip>
+            <span class="zoom-label">{{ Math.round(scale * 100) }}%</span>
+            <a-tooltip title="放大" placement="topRight">
+              <a-button
+                size="small"
+                :disabled="!svg || scale >= 4"
+                aria-label="放大"
+                @click="zoomIn"
+              >
+                <template #icon>
+                  <ZoomInOutlined />
+                </template>
+              </a-button>
+            </a-tooltip>
+            <a-tooltip title="自适应（铺满容器）" placement="topRight">
+              <a-button
+                size="small"
+                :disabled="!svg || isFit"
+                aria-label="自适应"
+                @click="fitZoom"
+              >
+                <template #icon>
+                  <ExpandOutlined />
+                </template>
+              </a-button>
+            </a-tooltip>
+          </a-flex>
           <a-alert v-if="errorText" type="error" show-icon :message="errorText" />
           <div
             v-else
@@ -696,7 +698,8 @@ const copySvg = () => {
 
     <AffixButtonGroup>
       <a-button type="primary" size="small" :disabled="!svg" @click="downloadSvg"
-      >下载 SVG</a-button
+      >下载 SVG
+      </a-button
       >
       <a-button size="small" :disabled="!svg" @click="downloadPng">下载 PNG</a-button>
       <a-button size="small" :disabled="!svg" @click="copySvg">复制 SVG</a-button>
@@ -717,15 +720,6 @@ const copySvg = () => {
   display: flex;
   flex-direction: column;
   min-height: 0;
-}
-
-.diagram-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  margin-bottom: 6px;
 }
 
 .preview-col .ant-alert-error {
