@@ -3,7 +3,7 @@ import editorWorker from 'monaco-editor/editor/editor.worker?worker'
 import jsonWorker from 'monaco-editor/language/json/json.worker?worker'
 import tsWorker from 'monaco-editor/language/typescript/ts.worker?worker'
 import { registerBrowserSafeKeybindings } from './shortcuts'
-import './tomLanguage'
+import './tomlLanguage.ts'
 import './monaco.css'
 
 export type Theme = 'vs' | 'vs-dark' | 'hc-light' | 'hc-black'
